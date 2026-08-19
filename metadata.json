@@ -1,0 +1,6 @@
+{
+  "name": "AffiliatePro",
+  "description": "All-In-One Affiliate Marketing Automation SaaS Platform",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
