@@ -2368,7 +2368,14 @@ function SmartLinksSection() {
 
   const generateLink = () => {
     if (!url) return;
-    setCloaked(`https://go.affiliflow.ai/${Math.random().toString(36).substring(2, 8)}?utm_source=${utmSource}&geo=${geo.toLowerCase().substring(0,2)}`);
+    const origin = typeof window !== 'undefined' && window.location.origin
+      ? window.location.origin
+      : 'https://affiliflow-ai.vercel.app';
+    const slug = Math.random().toString(36).substring(2, 8);
+    const targetUrl = url.trim();
+    const encodedTarget = encodeURIComponent(targetUrl);
+    const geoCode = geo.toLowerCase().substring(0, 2);
+    setCloaked(`${origin}/r/${slug}?url=${encodedTarget}&utm_source=${utmSource}&geo=${geoCode}`);
   };
 
   return (
@@ -2538,7 +2545,11 @@ function AutoDMSection() {
       const chosenVarIndex = Math.floor(Math.random() * variations.length);
       const chosenRawVar = variations[chosenVarIndex];
       const spintaxExpanded = processSpintax(chosenRawVar);
-      const finalDm = spintaxExpanded.replace('{smart_link}', 'https://go.affiliflow.ai/prod_99x');
+      const origin = typeof window !== 'undefined' && window.location.origin
+        ? window.location.origin
+        : 'https://affiliflow-ai.vercel.app';
+      const sampleTarget = encodeURIComponent('https://amazon.com/dp/B08N5WRWNW');
+      const finalDm = spintaxExpanded.replace('{smart_link}', `${origin}/r/prod_99x?url=${sampleTarget}`);
 
       const finalPublicReply = isPublicEnabled ? processSpintax(publicReplyText) : undefined;
 
