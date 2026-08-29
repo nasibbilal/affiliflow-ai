@@ -77,17 +77,15 @@ export async function POST(req: NextRequest) {
     const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
     // Normalize and filter requested model to avoid deprecated ones (1.5/2.0/2.5)
-    const sanitizedModel = model && !model.includes("1.5") && !model.includes("2.0") && !model.includes("2.5") ? model : null;
+    const sanitizedModel = model && !model.includes("1.5") && !model.includes("2.0") && !model.includes("2.5") && model !== "gemini-3.6-flash" ? model : null;
 
     // Candidate modern models in order of preference to ensure high availability and prevent 404/503/429 errors
     const candidateModels = Array.from(
       new Set([
         sanitizedModel,
-        "gemini-3.7-flash",
         "gemini-3.1-flash-lite",
-        "gemini-flash-latest",
-        "gemini-3.6-flash",
-        "gemini-3.1-pro-preview"
+        "gemini-3.7-flash",
+        "gemini-flash-latest"
       ].filter(Boolean))
     ) as string[];
 
@@ -103,6 +101,7 @@ export async function POST(req: NextRequest) {
             config: {
               systemInstruction: combinedSystemInstruction,
               temperature: 0.75,
+              maxOutputTokens: 8192,
             }
           });
 
@@ -117,12 +116,13 @@ export async function POST(req: NextRequest) {
           const isTransientOverload = (errMsg.includes("503") || errMsg.includes("high demand") || errMsg.includes("UNAVAILABLE")) && !isQuotaExhausted;
           
           if (isTransientOverload && attempt === 1) {
-            console.warn(`Model ${targetModel} temporary spike (attempt ${attempt}), retrying in 500ms...`);
-            await sleep(500);
+            await sleep(300);
             continue;
           }
           
-          console.warn(`Model ${targetModel} call failed (${isQuotaExhausted ? 'Quota limit hit' : 'Error'}). Trying next candidate model...`);
+          if (!isTransientOverload && !isQuotaExhausted) {
+            console.warn(`Model ${targetModel} call failed:`, errMsg);
+          }
           break; // Move immediately to next candidate model
         }
       }

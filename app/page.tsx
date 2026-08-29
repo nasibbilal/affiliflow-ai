@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useApp, getRelevantImageUrl } from '@/components/providers';
 import { Button, Input, Card, Label, Select, Textarea } from '@/components/ui';
 import { 
@@ -9,12 +9,17 @@ import {
   Flame, MessageCircle, Video, Activity, MousePointerClick, TrendingUp, PenTool,
   Sparkles, ExternalLink, Smartphone, Monitor, ShieldCheck, Star, CheckCircle2, AlertCircle,
   CheckSquare, Square, Rocket, Wand2, RefreshCw, Eye, ArrowRight, Layers, Play, Pause,
-  Truck, HelpCircle, ChevronDown, ChevronUp, Zap, Award, ShoppingBag, Users, CheckCircle
+  Truck, HelpCircle, ChevronDown, ChevronUp, Zap, Award, ShoppingBag, Users, CheckCircle, Sliders
 } from 'lucide-react';
 import Image from 'next/image';
+import { motion, AnimatePresence } from 'motion/react';
 import dashboardPreviewImg from '@/src/assets/images/affiliate_dashboard_preview_1786399404697.jpg';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { ExportSyncModal } from '@/components/ExportSyncModal';
+import { ArticleToScriptModal } from '@/components/ArticleToScriptModal';
+import { WordCountStatsBar, WordCountInlineBadge } from '@/components/WordCountStats';
+import { SEOChecklist } from '@/components/SEOChecklist';
 
 function parseMarkdownParts(
   text: string,
@@ -44,18 +49,63 @@ function parseMarkdownParts(
 
 function ScraperSection({ onSelectOffer }: { onSelectOffer: (offer: any) => void }) {
   const { apiKeys } = useApp();
-  const [platform, setPlatform] = useState('aliexpress');
+  const [platform, setPlatform] = useState(() => {
+    if (typeof window === 'undefined') return 'aliexpress';
+    return sessionStorage.getItem('affili_scraper_platform') || 'aliexpress';
+  });
   const [timeframe, setTimeframe] = useState('7');
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState('');
-  const [results, setResults] = useState<any[]>([]);
-  const [query, setQuery] = useState('');
-  const [searchSource, setSearchSource] = useState<string>('');
-  const [searchMessage, setSearchMessage] = useState<string>('');
+  const [results, setResults] = useState<any[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = sessionStorage.getItem('affili_scraper_results');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [query, setQuery] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return sessionStorage.getItem('affili_scraper_query') || '';
+  });
+  const [searchSource, setSearchSource] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return sessionStorage.getItem('affili_scraper_source') || '';
+  });
+  const [searchMessage, setSearchMessage] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return sessionStorage.getItem('affili_scraper_message') || '';
+  });
   const [sortBy, setSortBy] = useState<string>('VOLUME_DESC');
   const [onlyBestSellers, setOnlyBestSellers] = useState<boolean>(true);
   const [highCommission, setHighCommission] = useState<boolean>(true);
   const [topRatedOnly, setTopRatedOnly] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        if (results && results.length > 0) {
+          sessionStorage.setItem('affili_scraper_results', JSON.stringify(results));
+        }
+      } catch (e) {
+        console.warn('Failed to save scraper results to sessionStorage', e);
+      }
+    }
+  }, [results]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem('affili_scraper_query', query || '');
+        sessionStorage.setItem('affili_scraper_platform', platform || 'aliexpress');
+        sessionStorage.setItem('affili_scraper_source', searchSource || '');
+        sessionStorage.setItem('affili_scraper_message', searchMessage || '');
+      } catch (e) {
+        console.warn('Failed to save scraper query metadata to sessionStorage', e);
+      }
+    }
+  }, [query, platform, searchSource, searchMessage]);
 
   const handleSearch = async (forcedQuery?: string, forcedSort?: string) => {
     setIsSearching(true);
@@ -111,7 +161,7 @@ function ScraperSection({ onSelectOffer }: { onSelectOffer: (offer: any) => void
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Product & SaaS Scraper</h2>
-          <p className="text-slate-400">Discover live trending and best-selling offers with verified affiliate tracking deep links.</p>
+          <p className="text-slate-400">ابحث بالاسم أو الصق رابط منتج مباشر (AliExpress, Amazon, Shopify) لجلب بياناته الحقيقية وربطه بمفاتيحك.</p>
         </div>
         <div className="flex gap-2 w-full sm:w-auto">
           <select 
@@ -139,14 +189,14 @@ function ScraperSection({ onSelectOffer }: { onSelectOffer: (offer: any) => void
 
       <div className="flex gap-2">
         <Input 
-          placeholder="Search for AliExpress products or niches (e.g. Wireless Earbuds, Smart Watch, Power Bank)..." 
+          placeholder="ابحث بالاسم أو الصق رابط المنتج المباشر (AliExpress URL, Amazon, Shopify)..." 
           className="flex-1" 
           value={query} 
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }} 
         />
         <Button onClick={() => handleSearch()} disabled={isSearching} className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium shadow-md shadow-indigo-600/20 px-5">
-          <Search className="w-4 h-4 mr-2" /> {isSearching ? 'Searching...' : 'Search Offers'}
+          <Search className="w-4 h-4 mr-2" /> {isSearching ? 'جاري الجلب...' : 'بحث / جلب بالرابط'}
         </Button>
       </div>
 
@@ -268,77 +318,154 @@ function ScraperSection({ onSelectOffer }: { onSelectOffer: (offer: any) => void
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {results.length > 0 ? results.map((item) => (
-          <Card key={item.id} className="flex flex-col overflow-hidden hover:border-indigo-500/50 hover:shadow-xl transition-all group bg-slate-900/90 border-slate-800">
-            <div className="relative h-48 bg-slate-950">
-              <Image 
-                src={item.image || 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80'}
-                alt={item.title || 'Product Offer'}
-                fill
-                unoptimized
-                className="object-cover group-hover:scale-105 transition-transform duration-300"
-                referrerPolicy="no-referrer"
-              />
-              {item.isBestSeller && (
-                <div className="absolute top-2 left-2 bg-gradient-to-r from-orange-600 to-amber-600 text-white px-2.5 py-1 rounded-md text-xs font-bold shadow-lg flex items-center gap-1">
-                  <Flame className="w-3 h-3 fill-white" /> الأكثر مبيعاً
+        <AnimatePresence mode="popLayout">
+          {isSearching ? (
+            // Animated Skeleton Loading Cards during Search
+            Array.from({ length: 6 }).map((_, idx) => (
+              <motion.div
+                key={`skeleton-${idx}`}
+                initial={{ opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.94 }}
+                transition={{ duration: 0.3, delay: idx * 0.04 }}
+                className="h-full"
+              >
+                <div className="h-full flex flex-col overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900/60 p-0 shadow-sm animate-pulse">
+                  <div className="h-48 bg-slate-800/60 w-full relative flex items-center justify-center">
+                    <Sparkles className="w-8 h-8 text-slate-700/50 animate-spin" />
+                  </div>
+                  <div className="p-4 flex flex-col flex-1 space-y-3">
+                    <div className="h-4 bg-slate-800/80 rounded-md w-3/4" />
+                    <div className="h-3 bg-slate-800/50 rounded-md w-1/2" />
+                    <div className="h-12 bg-slate-800/40 rounded-xl mt-2 w-full" />
+                    <div className="h-9 bg-slate-800/60 rounded-xl mt-auto w-full" />
+                  </div>
                 </div>
-              )}
-              {item.price && (
-                <div className="absolute top-2 right-2 bg-emerald-600/95 backdrop-blur-sm px-2.5 py-1 rounded-md text-xs font-bold text-white shadow-sm flex items-center gap-1.5">
-                  <span>{item.price}</span>
-                  {item.origPrice && (
-                    <span className="line-through text-slate-300 text-[10px] font-normal">{item.origPrice}</span>
-                  )}
-                </div>
-              )}
-              {item.ordersCount && (
-                <div className="absolute bottom-2 left-2 bg-slate-900/90 backdrop-blur-sm px-2 py-0.5 rounded text-[11px] font-medium text-slate-200 border border-slate-700/80">
-                  🛒 {item.ordersCount}
-                </div>
-              )}
-            </div>
-            <div className="p-4 flex flex-col flex-1">
-              <div className="flex justify-between items-start mb-2">
-                <h3 className="font-semibold text-slate-100 line-clamp-2 text-sm leading-snug">{item.title}</h3>
-              </div>
-              <div className="flex items-center justify-between text-xs mb-4 bg-slate-800/50 p-2.5 rounded-xl border border-slate-800">
-                <div className="flex flex-col">
-                  <span className="text-slate-400 text-[11px]">العمولة المقدرة</span>
-                  <span className="font-bold text-emerald-400">{item.commission}</span>
-                </div>
-                <div className="flex flex-col text-right">
-                  <span className="text-slate-400 text-[11px]">تقييم المشترين</span>
-                  <span className="font-bold text-amber-400">{item.rating}</span>
-                </div>
-              </div>
-              <div className="mt-auto flex gap-2">
-                <Button className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold h-9 shadow-sm" onClick={() => onSelectOffer(item)}>
-                  Select & Launch Campaign
-                </Button>
-                {item.link && (
-                  <Button 
-                    variant="outline" 
-                    size="icon" 
-                    className="h-9 w-9 border-slate-700 text-slate-300 hover:text-white shrink-0 hover:bg-slate-800" 
-                    onClick={() => window.open(item.link, '_blank')}
-                    title="Open Live Affiliate Link with Tracking ID"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </Button>
-                )}
-              </div>
-            </div>
-          </Card>
-        )) : !isSearching && !error && (
-          <div className="col-span-full py-12 text-center text-slate-400 border border-dashed border-slate-800 rounded-2xl bg-slate-900/30">
-            <Search className="w-10 h-10 mx-auto mb-3 text-indigo-400/40" />
-            <h4 className="font-semibold text-slate-200 mb-1">Search Products & Live AliExpress API</h4>
-            <p className="text-sm text-slate-400 max-w-md mx-auto">
-              Type keywords above or click any suggested niche to fetch real products, prices, images, and trackable affiliate links.
-            </p>
-          </div>
-        )}
+              </motion.div>
+            ))
+          ) : results.length > 0 ? (
+            results.map((item, index) => (
+              <motion.div
+                key={item.id || item.product_id || `product-${index}`}
+                layout
+                initial={{ opacity: 0, scale: 0.92, y: 22 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.9, y: 15 }}
+                transition={{
+                  duration: 0.45,
+                  delay: Math.min(index * 0.055, 0.45),
+                  ease: [0.22, 1, 0.36, 1]
+                }}
+                whileHover={{ y: -6, transition: { duration: 0.22, ease: 'easeOut' } }}
+                className="h-full"
+              >
+                <Card className="h-full flex flex-col overflow-hidden relative border border-slate-800 bg-slate-900/90 hover:border-indigo-500/60 hover:shadow-2xl hover:shadow-indigo-500/10 transition-all duration-300 group rounded-2xl">
+                  <div className="relative h-48 bg-slate-950 overflow-hidden">
+                    <Image 
+                      src={item.image || 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80'}
+                      alt={item.title || 'Product Offer'}
+                      fill
+                      unoptimized
+                      className="object-cover group-hover:scale-108 transition-transform duration-500 ease-out"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent opacity-60 group-hover:opacity-40 transition-opacity" />
+                    
+                    {item.isBestSeller && (
+                      <motion.div 
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: Math.min(index * 0.05 + 0.15, 0.6) }}
+                        className="absolute top-2.5 left-2.5 bg-gradient-to-r from-orange-600 via-amber-500 to-orange-500 text-white px-2.5 py-1 rounded-lg text-xs font-bold shadow-lg flex items-center gap-1.5 backdrop-blur-sm"
+                      >
+                        <Flame className="w-3.5 h-3.5 fill-white animate-pulse" /> الأكثر مبيعاً
+                      </motion.div>
+                    )}
+                    
+                    {item.price && (
+                      <motion.div 
+                        initial={{ opacity: 0, x: 10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: Math.min(index * 0.05 + 0.15, 0.6) }}
+                        className="absolute top-2.5 right-2.5 bg-emerald-600/95 backdrop-blur-md px-2.5 py-1 rounded-lg text-xs font-bold text-white shadow-md flex items-center gap-1.5 border border-emerald-400/30"
+                      >
+                        <span className="text-sm font-extrabold">{item.price}</span>
+                        {item.origPrice && (
+                          <span className="line-through text-emerald-200/80 text-[10px] font-normal">{item.origPrice}</span>
+                        )}
+                      </motion.div>
+                    )}
+                    
+                    {item.ordersCount && (
+                      <div className="absolute bottom-2.5 left-2.5 bg-slate-900/90 backdrop-blur-md px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-200 border border-slate-700/80 shadow-sm flex items-center gap-1">
+                        <ShoppingBag className="w-3 h-3 text-indigo-400" />
+                        <span>{item.ordersCount}</span>
+                      </div>
+                    )}
+                  </div>
+                  
+                  <div className="p-4 flex flex-col flex-1">
+                    <div className="flex justify-between items-start mb-2.5">
+                      <h3 className="font-semibold text-slate-100 line-clamp-2 text-sm leading-snug group-hover:text-indigo-200 transition-colors">
+                        {item.title}
+                      </h3>
+                    </div>
+                    
+                    <div className="flex items-center justify-between text-xs mb-4 bg-slate-800/60 p-2.5 rounded-xl border border-slate-800/80 group-hover:border-slate-700/80 transition-colors">
+                      <div className="flex flex-col">
+                        <span className="text-slate-400 text-[11px]">العمولة المقدرة</span>
+                        <span className="font-bold text-emerald-400 flex items-center gap-1">
+                          <Zap className="w-3 h-3 text-emerald-400" />
+                          {item.commission}
+                        </span>
+                      </div>
+                      <div className="flex flex-col text-right">
+                        <span className="text-slate-400 text-[11px]">تقييم المشترين</span>
+                        <span className="font-bold text-amber-400 flex items-center gap-1 justify-end">
+                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                          {item.rating || '4.9/5'}
+                        </span>
+                      </div>
+                    </div>
+                    
+                    <div className="mt-auto flex gap-2 pt-1">
+                      <Button 
+                        className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold h-9 shadow-md shadow-indigo-600/20 active:scale-[0.98] transition-all rounded-xl flex items-center justify-center gap-1.5" 
+                        onClick={() => onSelectOffer(item)}
+                      >
+                        <Rocket className="w-3.5 h-3.5" /> Select & Launch Campaign
+                      </Button>
+                      {item.link && (
+                        <Button 
+                          variant="outline" 
+                          size="icon" 
+                          className="h-9 w-9 rounded-xl border-slate-700 text-slate-300 hover:text-white shrink-0 hover:bg-slate-800 hover:border-slate-600 transition-colors" 
+                          onClick={() => window.open(item.link, '_blank')}
+                          title="Open Live Affiliate Link with Tracking ID"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              </motion.div>
+            ))
+          ) : !error ? (
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ duration: 0.4 }}
+              className="col-span-full py-12 text-center text-slate-400 border border-dashed border-slate-800 rounded-2xl bg-slate-900/30"
+            >
+              <Search className="w-10 h-10 mx-auto mb-3 text-indigo-400/40 animate-bounce" />
+              <h4 className="font-semibold text-slate-200 mb-1">Search Products & Live AliExpress API</h4>
+              <p className="text-sm text-slate-400 max-w-md mx-auto">
+                Type keywords above or click any suggested niche to fetch real products, prices, images, and trackable affiliate links.
+              </p>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </div>
     </div>
   );
@@ -346,11 +473,14 @@ function ScraperSection({ onSelectOffer }: { onSelectOffer: (offer: any) => void
 
 interface CampaignData {
   primaryKeyword: string;
-  supportingKeywords: string[];
-  allKeywords: any[];
-  niche: string;
-  platform: string;
+  supportingKeywords?: string[];
+  allKeywords?: any[];
+  niche?: string;
+  platform?: string;
   targetTab?: string;
+  productImage?: string;
+  productLogo?: string;
+  targetUrl?: string;
 }
 
 function IntegratedCampaignStudioModal({
@@ -406,7 +536,7 @@ function IntegratedCampaignStudioModal({
         campaignData?.supportingKeywords || []
       );
     }
-  }, [isOpen, primaryKeyword, campaignData?.niche, initializeNewCampaignKeyword]);
+  }, [isOpen, primaryKeyword, campaignData?.niche, campaignData?.supportingKeywords, initializeNewCampaignKeyword]);
 
   useEffect(() => {
     if (isOpen && campaignBundle) {
@@ -439,29 +569,39 @@ function IntegratedCampaignStudioModal({
 المهمة: اكتب مقالاً تسويقياً شاملاً ومتكاملاً ومخصصاً للتصدر في محركات البحث (Google First Page Ranking) عن: "${primaryKeyword}".
 
 قواعد واستراتيجية الكتابة الإلزامية:
-1. الكلمة المفتاحية الرئيسية (Focus Keyword): "${primaryKeyword}" (يجب أن تظهر في العنوان الرئيسي H1، وفي أول 100 كلمة، وفي ترويسات H2/H3، ومرتين إضافيتين بشكل طبيعي داخل النص مع الاحتفاظ بنص الكلمة الأصلي).
-2. الكلمات المفتاحية المساندة (LSI & Secondary Keywords): ادمج الكلمات التالية بانسيابية تامة داخل العناوين الفرعية وفقرات الشرح: ${supportingKeywords.length > 0 ? supportingKeywords.join(' - ') : primaryKeyword}.
-3. أسلوب ونبرة المقال: اكتب بصيغة المتكلم وتجربة شخصية حقيقية واقعية لمستخدم جرب المنتج بنفسه (تجنب تماماً الكليشيهات الروبوتية مثل "في هذا المقال" أو "سنستعرض اليوم"). تحدث عن التجربة اليومية الواقعية، والمميزات الصادقة، والعيوب إن وُجدت، وكيف غيّر هذا المنتج روتينه اليومي.
+1. التزام تام بمجال المنتج وحظر التشتت (حظر الكلمات المشتركة Homonym Ban):
+   - يجب أن ترتبط كل كلمة وعنوان وفرع وحجة بالمنتج أو الخدمة المحددة فقط ("${primaryKeyword}").
+   - حظر مطلق لحشر كلمات غير متعلقة بالنيش (مثال: إذا كان المقال عن منصة Impact.com الرقمية للأفلييت، يُمنع منعاً باتاً حشر كلمات المعدات الصناعية مثل مفك impact driver أو دريل أو wrench!).
+2. نبرة بشرية واقعية وحظر كليشيهات الذكاء الاصطناعي:
+   - اكتب بصيغة المتكلم وتجربة شخصية حقيقية واقعية لمستخدم جرب المنتج بنفسه.
+   - يمنع منعاً باتاً استخدام كليشيهات الـ AI الروبوتية مثل: "في هذا المقال"، "في الختام"، "من الجدير بالذكر"، "في عالمنا الرقمي اليوم"، "علاوة على ذلك"، "دعونا نتعمق"، "أتذكر اللحظة بالتحديد"، "القرار النهائي".
+   - تجنب الأيقونات المبرمجة المستهلكة (> 💡 **نصيحة مجربة**).
+3. حد إلزامي لروابط الأفلييت (3 إلى 4 روابط فقط كحد أقصى):
+   - ضع رابط الأفلييت المرفق في 3 إلى 4 مواضع فقط في المقال بأكمله (رابط في المقدمة، رابط في جدول المقارنة، ورابط في الخاتمة). يمنع تكرار الرابط على كل سطر لتجنب عقوبة Thin Affiliate Content من قوقل.
 4. الهيكل والتنسيق:
    - مقدمة جذابة ذات خطاف قوي (Hook).
    - جدول مقارنة تفاعلي بتنسيق Markdown بين هذا المنتج وأبرز المنافسين.
    - قسم تحليل تفصيلي (المواصفات، الأداء، الراحة، القيمة مقابل السعر).
    - قسم الأسئلة الشائعة (FAQ) مع الإجابات لحصد مقتطفات جوجل المميزة (Featured Snippets).
    - دعوات واضحة لاتخاذ إجراء (Call to Action - CTA) ورابط الشراء مع تحفيز العرض الحصري.
-   - استخدم علامات توضيحية لأماكن الصور مثل [IMAGE_1: صورة المنتج أثناء الاستخدام].` : `You are an elite SEO, E-Commerce, and Affiliate Copywriter.
+   - استخدم علامات توضيحية لأماكن الصور مثل [IMAGE_1] و [IMAGE_2].` : `You are an elite SEO, E-Commerce, and Affiliate Copywriter.
 Task: Write a comprehensive, search-engine-ranking affiliate review article for: "${primaryKeyword}".
 
 MANDATORY WRITING RULES & STRATEGY:
-1. Primary Focus Keyword: "${primaryKeyword}" (Must appear in H1 title, first 100 words, H2/H3 subheadings, and naturally in body text - keep exact wording).
-2. Supporting Keywords (LSI): Seamlessly integrate these terms into subheadings and explanatory paragraphs: ${supportingKeywords.length > 0 ? supportingKeywords.join(' - ') : primaryKeyword}.
-3. Tone & Perspective: Write in the first-person voice of a real person who personally bought and tested this product. Avoid all generic AI cliches ("In conclusion", "Furthermore", "In this article"). Share genuine daily experience, real pros, honest cons, and practical verdict.
+1. STRICT DOMAIN GROUNDING & HOMONYM BAN (ZERO NICHE CONFUSION):
+   - Every paragraph, feature breakdown, and subheading MUST be 100% strictly relevant to the exact domain/nature of "${primaryKeyword}".
+   - FORBIDDEN HOMONYM KEYWORDS: If reviewing a software/digital service like "impact.com", DO NOT insert hardware tool keywords like impact driver, impact wrench, drill, or impact bits!
+2. HUMAN WRITING PERSONA & ABSOLUTE BAN ON AI CLICHÉS:
+   - Write from a genuine practitioner's first-person narrative ("In my testing...", "When I used this...").
+   - STRICTLY BAN AI CLICHÉS: "In conclusion", "In this article", "It is important to note", "In today's digital landscape", "Furthermore", "Delve", "Tapestry", "I remember the exact moment", "Reality Check", "Final Verdict".
+   - DO NOT use generic programmed callout icons like '> 💡 Personal Tip'.
+3. AFFILIATE LINK DENSITY LIMIT (MAX 3 TO 4 LINKS TOTAL):
+   - Embed affiliate links at most 3 to 4 times across the entire article (1 intro, 1 comparison table, 1 final CTA recommendation). Do NOT hyper-link every line or keyword.
 4. Structure & Formatting:
-   - Engaging opening hook.
-   - Interactive Markdown comparison table between this product and top alternatives.
-   - Detailed breakdown (Key Specs, Real Performance, Build & Comfort, Value for Money).
-   - High-ranking FAQ section designed for Google Featured Snippets.
-   - Clear, compelling Call to Action (CTA) and purchase recommendation.
-   - Specific image placeholders like [IMAGE_1: Product in daily use].`;
+   - H1 title (#), H2 sections (##), H3 subheadings (###).
+   - Markdown comparison table between this product and top alternatives.
+   - Deep dive breakdown, FAQs for Google snippets, and clear final CTA recommendation.
+   - Image placeholders [IMAGE_1] and [IMAGE_2].`;
 
       const res = await fetch('/api/generate', {
         method: 'POST',
@@ -1194,19 +1334,51 @@ function KeywordsSection({
   onLaunchCampaign?: (data: CampaignData) => void;
 }) {
   const { apiKeys } = useApp();
-  const [niche, setNiche] = useState('');
+  const [niche, setNiche] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return sessionStorage.getItem('affili_keywords_niche') || '';
+  });
   const [platform, setPlatform] = useState('YouTube');
   const [loading, setLoading] = useState(false);
-  const [results, setResults] = useState<any[]>([
-    { title: 'wireless earbuds with anc 2026', volume: '68,400 / mo', vol: 'Very High (68,400)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Commercial Investigation', cpc: '$2.15' },
-    { title: 'best budget bluetooth earbuds under 50', volume: '42,100 / mo', vol: 'High (42,100)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Transactional (Buyer Intent)', cpc: '$2.80' },
-    { title: 'anker soundcore p20i full review', volume: '18,500 / mo', vol: 'High (18,500)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Commercial Investigation', cpc: '$1.95' },
-    { title: 'how to fix wireless earbuds pairing problem', volume: '14,200 / mo', vol: 'Medium (14,200)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Tutorial & Guide', cpc: '$1.20' }
-  ]);
+  const [results, setResults] = useState<any[]>(() => {
+    const defaultKw = [
+      { title: 'wireless earbuds with anc 2026', volume: '68,400 / mo', vol: 'Very High (68,400)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Commercial Investigation', cpc: '$2.15' },
+      { title: 'best budget bluetooth earbuds under 50', volume: '42,100 / mo', vol: 'High (42,100)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Transactional (Buyer Intent)', cpc: '$2.80' },
+      { title: 'anker soundcore p20i full review', volume: '18,500 / mo', vol: 'High (18,500)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Commercial Investigation', cpc: '$1.95' },
+      { title: 'how to fix wireless earbuds pairing problem', volume: '14,200 / mo', vol: 'Medium (14,200)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Tutorial & Guide', cpc: '$1.20' }
+    ];
+    if (typeof window === 'undefined') return defaultKw;
+    try {
+      const saved = sessionStorage.getItem('affili_keywords_results');
+      return saved ? JSON.parse(saved) : defaultKw;
+    } catch {
+      return defaultKw;
+    }
+  });
   const [selectedKeywords, setSelectedKeywords] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && results && results.length > 0) {
+      try {
+        sessionStorage.setItem('affili_keywords_results', JSON.stringify(results));
+      } catch (e) {
+        console.warn('Failed to save keywords results to sessionStorage', e);
+      }
+    }
+  }, [results]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem('affili_keywords_niche', niche || '');
+      } catch (e) {
+        console.warn('Failed to save keywords niche to sessionStorage', e);
+      }
+    }
+  }, [niche]);
 
   const generateKeywords = async () => {
     if (!niche.trim()) return;
@@ -1602,17 +1774,19 @@ function AIContentSection({
   const [fetchMsg, setFetchMsg] = useState('');
   const [prompt, setPrompt] = useState(
     campaignData 
-      ? `Product/Niche: ${campaignData.primaryKeyword}\nTarget Audience: People looking for the best ${campaignData.primaryKeyword}\nPrimary Focus Keyword: ${campaignData.primaryKeyword}\nSupporting LSI Keywords: ${campaignData.supportingKeywords.join(', ')}`
+      ? `Product/Niche: ${campaignData.primaryKeyword}\nTarget Audience: People looking for the best ${campaignData.primaryKeyword}\nPrimary Focus Keyword: ${campaignData.primaryKeyword}\nSupporting LSI Keywords: ${(campaignData.supportingKeywords || []).join(', ')}`
       : ''
   );
   const [affiliateUrl, setAffiliateUrl] = useState('');
   const [targetKeywords, setTargetKeywords] = useState(
-    campaignData ? [campaignData.primaryKeyword, ...campaignData.supportingKeywords].join(', ') : ''
+    campaignData ? [campaignData.primaryKeyword, ...(campaignData.supportingKeywords || [])].join(', ') : ''
   );
   const [platform, setPlatform] = useState('My Personal Blog / WordPress');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');
   const [copiedResult, setCopiedResult] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [isScriptModalOpen, setIsScriptModalOpen] = useState(false);
   const [publishStatus, setPublishStatus] = useState<{ [key: string]: string }>({});
 
   const isArabic = language === 'ar';
@@ -1651,7 +1825,7 @@ function AIContentSection({
         extractedContext += `Product Link: ${urlToScrape}\n`;
 
         if (campaignData) {
-          extractedContext += `Primary Focus Keyword: ${campaignData.primaryKeyword}\nSupporting LSI Keywords: ${campaignData.supportingKeywords.join(', ')}`;
+          extractedContext += `Primary Focus Keyword: ${campaignData.primaryKeyword}\nSupporting LSI Keywords: ${(campaignData.supportingKeywords || []).join(', ')}`;
         }
 
         setPrompt(extractedContext);
@@ -1678,47 +1852,60 @@ function AIContentSection({
         const affToUse = affiliateUrl.trim() || 'https://example.com/affiliate-link';
 
         promptText = isArabic 
-          ? `اكتب مقال مدونة شخصي متكامل باللغة العربية متوافق تماماً مع معايير SEO لموقع ووردبريس.
+          ? `اكتب مقال مدونة شخصي متكامل باللغة العربية متوافق تماماً مع معايير محركات البحث (SEO) لمدونات ووردبريس.
 الموضوع/المنتج: ${prompt}.
 الكلمات المفتاحية المستهدفة (SEO): ${kwToUse}.
 رابط الأفلييت / الدعوة للشراء: ${affToUse}.
 
-قواعد الكتابة الإلزامية والأسلوب البشري:
-1. أسلوب بشري بصيغة المتكلم (أنا/تجربتي): اكتب المقال كاملاً برواية شخصية حقيقية ("من واقع تجربتي الشخصية"، "عندما اختبرت هذا في متجري..."، "بعد 3 سنوات من الاستخدام...").
-2. حظر مطلق لكليشيهات الذكاء الاصطناعي: يمنع منعاً باتاً استخدام عبارات مثل ("في هذا المقال"، "في الختام"، "من المهم الإشارة إلى أن"، "في عالمنا الرقمي اليوم"، "علاوة على ذلك"، "دعونا نتعمق"). نوع في أطوال الجمل بوضوح لإعطاء رتم بشري طبيعي.
-3. تنسيق ماركداون نظيف للمدونات:
-   - استخدم # للعنوان الرئيسي للمقال (H1).
-   - استخدم ## للعناوين الرئيسية للأقسام (H2).
-   - استخدم ### للعناوين الفرعية (H3).
-   - ضع قوائم نقطية (-)، وجدول مقارنة بتنسيق Markdown، وصناديق تنبيهات (> 💡 **نصيحة مجربة**: ...).
-   - ضع وسوم للصور مثل [IMAGE_1] و [IMAGE_2] بين الفقرات.
-4. دمج الكلمات المفتاحية وروابط الأفلييت:
-   - ادمج الكلمات المفتاحية المستهدفة طبيعياً في العنوان والعناوين الفرعية والفقرات.
-   - ادمج رابط الأفلييت المرفق كروابط ماركداون متشعبة [نص الرابط](${affToUse}) في 3 مواضع مختلفة على الأقل (البداية، المنتصف، والخاتمة المحفزة).`
+قواعد الكتابة الإلزامية والأسلوب البشري الحقيقي:
+1. التزام تام بمجال المنتج وحظر التشتت (حظر الكلمات المشتركة Homonym Ban):
+   - يجب أن ترتبط كل كلمة وعنوان وفرع وحجة بالمنتج أو الخدمة المحددة فقط ("${prompt}").
+   - حظر مطلق لحشر كلمات غير متعلقة بالنيش (مثال: إذا كان المقال عن منصة Impact.com الرقمية للأفلييت، يُمنع منعاً باتاً حشر كلمات المعدات الصناعية مثل مفك impact driver أو دريل أو wrench!).
+2. نبرة بشرية واقعية وحظر كليشيهات الذكاء الاصطناعي:
+   - اكتب بصيغة المتكلم ("من واقع تجربتي الشخصية"، "عندما اختبرت هذا في عملي...") بدون جمل مبتذلة.
+   - يمنع منعاً باتاً استخدام كليشيهات الـ AI الروبوتية مثل: "في هذا المقال"، "في الختام"، "من الجدير بالذكر"، "في عالمنا الرقمي اليوم"، "علاوة على ذلك"، "دعونا نتعمق"، "أتذكر اللحظة بالتحديد"، "إذا كنت تبحث عن"، "القرار النهائي".
+   - تجنب إجبار الأيقونات والوسوم المبرمجة مثل (> 💡 **نصيحة مجربة**). اكتب بفقرات عادية واقتباسات تحريرية طبيعية عند الحاجة.
+   - اذكر عيوباً وتحديات واقعية متوازنة للمنتج (مثل صعوبات الاعتماد أو الشروط) لإعفاء المقال من تصنيف الإعلانات المضللة.
+3. حد إلزامي لروابط الأفلييت (3 إلى 4 روابط فقط كحد أقصى):
+   - ضع رابط الأفلييت (${affToUse}) في 3 إلى 4 مواضع فقط في المقال بأكمله (رابط في المقدمة، رابط في جدول المقارنة، ورابط في الخاتمة). يمنع تكرار الرابط على كل سطر لتجنب عقوبة Thin Affiliate Content من قوقل.
+4. تنسيق ماركداون نظيف:
+   - # للعنوان الرئيسي (H1)، ## للعناوين (H2)، ### للعناوين الفرعية (H3).
+   - قوائم نقطية (-)، جدول مقارنة بتنسيق Markdown، وتحديد وسوم الصور [IMAGE_1] و [IMAGE_2] بين الأقسام.`
           : `Write an SEO-optimized, first-person blog post in English for a WordPress site.
 Topic/Product: ${prompt}.
 Target SEO Keywords: ${kwToUse}.
 Target Affiliate Link / CTA URL: ${affToUse}.
 
-CRITICAL REQUIREMENTS FOR HUMAN-FIRST BLOG POSTS:
-1. FIRST-PERSON STORYTELLING PERSONA (HUMAN TOUCH):
-   - Write the entire article from a personal "I/My" narrative ("In my experience", "When I tested this on my store...", "After 3 years of using it...", "My first impressions...").
-   - Sound like an authentic, experienced practitioner sharing hands-on insights.
+CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING & HUMAN PASSING:
 
-2. STRICT BAN ON ROBOTIC AI DETECTOR PHRASES:
-   - NEVER use phrases like "In conclusion", "It is important to note", "In today's digital landscape", "In this article", "Furthermore", "Without further ado", "Let's dive in", "Look no further", "Delve", "Tapestry".
-   - Vary sentence lengths dramatically to create a natural human reading rhythm.
+1. STRICT DOMAIN GROUNDING & HOMONYM BAN (ZERO NICHE CONFUSION):
+   - Every single word, paragraph, feature breakdown, comparison, and subheading MUST be 100% strictly relevant to the exact domain/nature of the subject (${prompt}).
+   - ABSOLUTELY FORBIDDEN FROM INSERTING HOMONYM KEYWORDS FROM UNRELATED INDUSTRIES!
+     * Example: If reviewing "impact.com" (a digital affiliate network/SaaS platform), DO NOT insert hardware tool keywords like impact driver, impact wrench, drill, bits, impact gun, DeWalt, or Milwaukee!
+     * Example: If reviewing physical hardware tools, DO NOT insert software/SaaS affiliate platform terms.
+   - Maintain 100% semantic relevance strictly focused on the real-world function, features, pricing, and pros/cons of ${prompt}.
 
-3. CLEAN BLOG MARKDOWN FORMATTING:
-   - Main Blog Title MUST start with # (H1).
+2. HUMAN WRITING PERSONA & ABSOLUTE BAN ON AI CLICHÉS & ROBOTIC PATTERNS:
+   - Write from a genuine practitioner's first-person perspective ("In my 6 months using this platform...", "When I first configured tracking...", "What stood out during my testing...").
+   - STRICTLY BAN ALL AI CLICHÉ OPENERS & ROBOTIC TRANSITION PHRASES:
+     - DO NOT USE: "In conclusion", "To conclude", "In summary", "In this article", "It is important to note", "It is worth mentioning", "It is crucial to understand", "In today's digital landscape", "In today's fast-paced world", "Without further ado", "Let's dive in", "Look no further", "Furthermore", "Delve", "Tapestry", "I remember the exact moment", "If you are hunting for...", "is non-negotiable", "Reality Check", "Final Verdict".
+   - DO NOT USE PROGRAMMED ICON CALLOUT BOXES like "> 💡 **Personal Tip**:" or "> ⚠️ **Watch Out**:". Use clean Markdown prose with natural editorial blockquotes if needed (> Note:...).
+   - Include REAL PRACTICAL NUANCES & BALANCED CRITIQUE: Mention realistic friction points (e.g., for SaaS/Impact.com: strict publisher approval requirements, learning curve for tracking parameters, payment threshold rules; for physical products: real weight, noise level, price).
+
+3. STRICT AFFILIATE LINK DENSITY LIMIT (MAX 3 TO 4 LINKS TOTAL):
+   - STRICTLY LIMIT the affiliate hyperlink (${affToUse}) to EXACTLY 3 TO 4 NATURAL PLACEMENTS across the ENTIRE article:
+     1. One natural text link in the opening introduction narrative.
+     2. One link inside the Markdown summary comparison table.
+     3. One final clear Call-To-Action (CTA) link in the final recommendation.
+   - DO NOT hyper-link every keyword or insert links in every paragraph. High link density causes Google "Thin Affiliate Content" search penalties.
+
+4. CLEAN BLOG MARKDOWN FORMATTING:
+   - Main Blog Title MUST start with # (H1) at the very top.
    - Main section headers MUST start with ## (H2).
    - Sub-sections MUST start with ### (H3).
-   - Use bullet points (-), Markdown comparison tables (| Feature | My Experience | Alternatives |), and callout boxes (> 💡 **Pro Tip**: ...).
-   - Insert image placeholders like [IMAGE_1] and [IMAGE_2] between major sections.
-
-4. SEO KEYWORD & DYNAMIC AFFILIATE LINK INTEGRATION:
-   - Naturally integrate target keywords (${kwToUse}) into Title (H1), H2 subheadings, and body paragraphs.
-   - Embed affiliate link (${affToUse}) naturally using markdown hyperlinks [Anchor Text](${affToUse}) across early, middle, and final CTA sections.`;
+   - Use bullet points (-) for key specs, pros, and cons.
+   - Include a crisp Markdown Comparison Table comparing this option against top alternatives.
+   - Insert EXACTLY TWO image placeholders formatted as "[IMAGE_1]" and "[IMAGE_2]" interspersed between major sections.`;
       }
 
       const res = await fetch('/api/generate', {
@@ -1765,7 +1952,7 @@ CRITICAL REQUIREMENTS FOR HUMAN-FIRST BLOG POSTS:
           <div className="flex items-center gap-2 bg-indigo-950/60 border border-indigo-500/40 px-3 py-1.5 rounded-xl">
             <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
             <span className="text-xs text-indigo-200">
-              حملة نشطة: <strong>{campaignData.primaryKeyword}</strong> ({campaignData.supportingKeywords.length + 1} كلمات)
+              حملة نشطة: <strong>{campaignData.primaryKeyword}</strong> ({(campaignData.supportingKeywords || []).length + 1} كلمات)
             </span>
             {onClearCampaign && (
               <button 
@@ -1855,17 +2042,42 @@ CRITICAL REQUIREMENTS FOR HUMAN-FIRST BLOG POSTS:
 
         <Card className="p-6 flex flex-col h-[400px]">
           <div className="flex justify-between items-center mb-2">
-            <Label>Generated Output</Label>
+            <div className="flex items-center gap-3">
+              <Label>Generated Output</Label>
+              {result && (
+                <WordCountInlineBadge text={result} isArabic={isArabic} />
+              )}
+            </div>
             {result && (
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={handleCopyResult}
-                className="text-xs text-indigo-300 hover:text-indigo-200 hover:bg-indigo-950/40 border border-indigo-500/30"
-              >
-                {copiedResult ? <Check className="w-4 h-4 mr-1.5 text-emerald-400" /> : <Copy className="w-4 h-4 mr-1.5"/>}
-                {copiedResult ? (isArabic ? 'تم نسخ النص كاملاً ✓' : 'Copied All!') : (isArabic ? 'نسخ النص كاملاً' : 'Copy All')}
-              </Button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button 
+                  size="sm"
+                  onClick={() => setIsScriptModalOpen(true)}
+                  className="text-xs bg-gradient-to-r from-rose-600 via-purple-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 text-white font-bold h-7 px-2.5 shadow-md flex items-center gap-1"
+                >
+                  <Video className="w-3 h-3 text-rose-200" />
+                  <span>{isArabic ? 'تحويل لسكريبت فيديو 🎬' : 'Convert to Script 🎬'}</span>
+                </Button>
+                {platform === 'My Personal Blog / WordPress' && (
+                  <Button 
+                    size="sm"
+                    onClick={() => setIsExportModalOpen(true)}
+                    className="text-xs bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold h-7 px-2.5 shadow-md"
+                  >
+                    <Share2 className="w-3 h-3 mr-1" />
+                    <span>{isArabic ? 'تصدير لـ CMS' : 'Export to CMS'}</span>
+                  </Button>
+                )}
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={handleCopyResult}
+                  className="text-xs text-indigo-300 hover:text-indigo-200 hover:bg-indigo-950/40 border border-indigo-500/30 h-7 px-2.5"
+                >
+                  {copiedResult ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1"/>}
+                  {copiedResult ? (isArabic ? 'تم النسخ!' : 'Copied!') : (isArabic ? 'نسخ الكل' : 'Copy All')}
+                </Button>
+              </div>
             )}
           </div>
           <div 
@@ -1967,6 +2179,22 @@ CRITICAL REQUIREMENTS FOR HUMAN-FIRST BLOG POSTS:
           )}
         </Card>
       </div>
+
+      <ExportSyncModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        articleText={result}
+        defaultTitle={productUrl ? `${productUrl} - Comprehensive In-Depth Review` : ''}
+        primaryKeyword={campaignData?.primaryKeyword || productUrl || ''}
+      />
+      <ArticleToScriptModal
+        isOpen={isScriptModalOpen}
+        onClose={() => setIsScriptModalOpen(false)}
+        articleText={result}
+        primaryKeyword={campaignData?.primaryKeyword || productUrl || ''}
+        niche={campaignData?.niche || 'General'}
+        affiliateUrl={affiliateUrl}
+      />
     </div>
   );
 }
@@ -2666,23 +2894,47 @@ function AutoDMSection() {
 function AnimatedCanvasPreview({
   imageSrc,
   hookText,
+  showProblemHook = true,
+  solutionLeft = '💧 ترطيب فوري يدوم 24 ساعة',
+  showSolutionLeft = true,
+  solutionRight = '🌿 مكونات طبيعية 100% بدون كحول',
+  showSolutionRight = true,
+  socialProofText = '⭐⭐⭐⭐⭐ 4.9/5 | أكثر من 1,450 مشترٍ موثق',
+  showSocialProof = true,
+  ctaText = 'اطلب الآن بخصم 40% من رابط البايو ✨',
+  showCta = true,
   format,
+  visualTheme = 'luxury-oud',
   fontFamily = 'Montserrat, sans-serif',
-  fontSize = 32,
+  fontSize = 30,
   fontWeight = '800',
   textColor = '#FFFFFF',
   bgColor = '#0F172A',
-  textYPercent = 12,
+  textYPercent = 10,
+  enableParticles = true,
+  enableShimmer = true,
 }: {
   imageSrc: string;
   hookText: string;
+  showProblemHook?: boolean;
+  solutionLeft?: string;
+  showSolutionLeft?: boolean;
+  solutionRight?: string;
+  showSolutionRight?: boolean;
+  socialProofText?: string;
+  showSocialProof?: boolean;
+  ctaText?: string;
+  showCta?: boolean;
   format: string;
+  visualTheme?: string;
   fontFamily?: string;
   fontSize?: number;
   fontWeight?: string;
   textColor?: string;
   bgColor?: string;
   textYPercent?: number;
+  enableParticles?: boolean;
+  enableShimmer?: boolean;
 }) {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -2723,6 +2975,18 @@ function AnimatedCanvasPreview({
     };
   }, [format]);
 
+  // Pre-seed ambient dust/bokeh particles for stable organic floating motion
+  const particlesRef = React.useRef<Array<{ x: number; y: number; r: number; speed: number; phase: number; opacity: number }>>(
+    Array.from({ length: 24 }, (_, i) => ({
+      x: (i * 37) % 450,
+      y: (i * 53) % 800,
+      r: 1.5 + (i % 4) * 1.2,
+      speed: 0.25 + (i % 3) * 0.2,
+      phase: i * 0.45,
+      opacity: 0.2 + (i % 5) * 0.15
+    }))
+  );
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -2731,7 +2995,7 @@ function AnimatedCanvasPreview({
     if (!ctx) return;
 
     let animId: number;
-    let startTime = performance.now();
+    const startTime = performance.now();
 
     const img = new window.Image();
     img.crossOrigin = 'anonymous';
@@ -2754,38 +3018,99 @@ function AnimatedCanvasPreview({
       const elapsed = (now - startTime) % durationMs;
       const progress = elapsed / durationMs; // 0.0 to 1.0
 
-      // Ken Burns parameters: continuous smooth zoom (1.0 -> 1.18 -> 1.0) and subtle pan
-      const zoom = 1.0 + Math.sin(progress * Math.PI) * 0.18;
-      const panX = Math.cos(progress * Math.PI * 2) * 12;
-      const panY = Math.sin(progress * Math.PI * 2) * 8;
+      // Ken Burns parameters: continuous smooth cinematic zoom (1.0 -> 1.15 -> 1.0) and subtle pan
+      const zoom = 1.0 + Math.sin(progress * Math.PI) * 0.15;
+      const panX = Math.cos(progress * Math.PI * 2) * 10;
+      const panY = Math.sin(progress * Math.PI * 2) * 6;
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // 1. Sleek Mesh Background Gradient
+      // 1. Luxury Theme Background Gradients & Ambient Glow
       const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-      bgGrad.addColorStop(0, '#0f172a');
-      bgGrad.addColorStop(0.5, '#1e1b4b');
-      bgGrad.addColorStop(1, '#020617');
+      let glowColor = 'rgba(236, 72, 153, 0.28)';
+      let borderGlow = 'rgba(236, 72, 153, 0.6)';
+      let shimmerColor = 'rgba(255, 255, 255, 0.25)';
+
+      if (visualTheme === 'luxury-oud') {
+        bgGrad.addColorStop(0, '#1c130b');
+        bgGrad.addColorStop(0.5, '#2e1c0c');
+        bgGrad.addColorStop(1, '#0a0604');
+        glowColor = 'rgba(245, 158, 11, 0.32)';
+        borderGlow = 'rgba(245, 158, 11, 0.75)';
+        shimmerColor = 'rgba(251, 191, 36, 0.35)';
+      } else if (visualTheme === 'lavender-bloom') {
+        bgGrad.addColorStop(0, '#2e1065');
+        bgGrad.addColorStop(0.5, '#1e1b4b');
+        bgGrad.addColorStop(1, '#0f0728');
+        glowColor = 'rgba(168, 85, 247, 0.32)';
+        borderGlow = 'rgba(192, 132, 252, 0.7)';
+        shimmerColor = 'rgba(233, 213, 255, 0.35)';
+      } else if (visualTheme === 'fresh-matcha') {
+        bgGrad.addColorStop(0, '#052e16');
+        bgGrad.addColorStop(0.5, '#064e3b');
+        bgGrad.addColorStop(1, '#02140a');
+        glowColor = 'rgba(34, 197, 94, 0.32)';
+        borderGlow = 'rgba(74, 222, 128, 0.7)';
+        shimmerColor = 'rgba(187, 247, 208, 0.35)';
+      } else if (visualTheme === 'midnight-sapphire') {
+        bgGrad.addColorStop(0, '#082f49');
+        bgGrad.addColorStop(0.5, '#0f172a');
+        bgGrad.addColorStop(1, '#020617');
+        glowColor = 'rgba(14, 165, 233, 0.35)';
+        borderGlow = 'rgba(56, 189, 248, 0.75)';
+        shimmerColor = 'rgba(224, 242, 254, 0.4)';
+      } else {
+        // Default cyber dark
+        bgGrad.addColorStop(0, '#0f172a');
+        bgGrad.addColorStop(0.5, '#1e1b4b');
+        bgGrad.addColorStop(1, '#020617');
+        glowColor = 'rgba(236, 72, 153, 0.28)';
+        borderGlow = 'rgba(236, 72, 153, 0.6)';
+        shimmerColor = 'rgba(255, 255, 255, 0.3)';
+      }
+
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Radial pink/purple background glow
-      const glowX = canvas.width / 2 + Math.sin(progress * Math.PI * 2) * 30;
+      // Radial background light glow
+      const glowX = canvas.width / 2 + Math.sin(progress * Math.PI * 2) * 25;
       const glowY = canvas.height * 0.45 + Math.cos(progress * Math.PI * 2) * 15;
-      const glow = ctx.createRadialGradient(glowX, glowY, 10, glowX, glowY, canvas.width * 0.65);
-      glow.addColorStop(0, 'rgba(236, 72, 153, 0.28)');
+      const glow = ctx.createRadialGradient(glowX, glowY, 15, glowX, glowY, canvas.width * 0.7);
+      glow.addColorStop(0, glowColor);
       glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // 2. Product Image Container Math (Adapts to 9:16, 1:1, 16:9, 2:3)
+      // 2. Floating Ambient Particles / Luxury Mist Bokeh
+      if (enableParticles) {
+        ctx.save();
+        particlesRef.current.forEach((p, idx) => {
+          const currentY = (p.y - (elapsed * 0.03 * p.speed)) % canvas.height;
+          const adjustedY = currentY < 0 ? currentY + canvas.height : currentY;
+          const currentX = (p.x + Math.sin(progress * Math.PI * 2 + p.phase) * 16) % canvas.width;
+          const adjustedX = currentX < 0 ? currentX + canvas.width : currentX;
+          const pAlpha = p.opacity * (0.6 + Math.sin(progress * Math.PI * 4 + idx) * 0.4);
+
+          ctx.beginPath();
+          ctx.arc(adjustedX, adjustedY, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = visualTheme === 'luxury-oud' ? `rgba(251, 191, 36, ${pAlpha})` :
+                          visualTheme === 'lavender-bloom' ? `rgba(216, 180, 254, ${pAlpha})` :
+                          visualTheme === 'fresh-matcha' ? `rgba(134, 239, 172, ${pAlpha})` :
+                          visualTheme === 'midnight-sapphire' ? `rgba(186, 230, 253, ${pAlpha})` :
+                          `rgba(255, 255, 255, ${pAlpha})`;
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
+      // 3. Product Image Container Math (Adapts to 9:16, 1:1, 16:9, 2:3)
       const isLandscape = config.width > config.height;
       const isSquare = config.width === config.height;
 
-      let cardW = canvas.width - (isSquare ? 80 : isLandscape ? 120 : 60);
-      let cardH = isLandscape ? canvas.height * 0.58 : isSquare ? canvas.height * 0.48 : canvas.height * 0.48;
-      let cardX = (canvas.width - cardW) / 2;
-      let cardY = isLandscape ? canvas.height * 0.22 : isSquare ? canvas.height * 0.30 : canvas.height * 0.28;
+      const cardW = canvas.width - (isSquare ? 80 : isLandscape ? 120 : 60);
+      const cardH = isLandscape ? canvas.height * 0.58 : isSquare ? canvas.height * 0.48 : canvas.height * 0.48;
+      const cardX = (canvas.width - cardW) / 2;
+      const cardY = isLandscape ? canvas.height * 0.22 : isSquare ? canvas.height * 0.30 : canvas.height * 0.28;
 
       ctx.save();
       const radius = 24;
@@ -2834,23 +3159,24 @@ function AnimatedCanvasPreview({
         ctx.fillText('Product Photo Preview', cardX + cardW / 2, cardY + cardH / 2);
       }
 
+      // 4. Cinematic 3D Light Sweep / Shimmer Reflection Bar
+      if (enableShimmer) {
+        ctx.save();
+        const shimmerX = cardX - cardW + (progress * (cardW * 3));
+        const shimmerGrad = ctx.createLinearGradient(shimmerX, cardY, shimmerX + 90, cardY + cardH);
+        shimmerGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        shimmerGrad.addColorStop(0.5, shimmerColor);
+        shimmerGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = shimmerGrad;
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+        ctx.restore();
+      }
+
       // Card border highlight
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(236, 72, 153, 0.6)';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = borderGlow;
       ctx.stroke();
       ctx.restore();
-
-      // 3. Hook Overlay Text (Configurable Typography, Position & Multiline High-Contrast Pill)
-      const text = hookText || "You won't believe this Amazon find! 😱";
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-
-      const userFontSize = fontSize || 32;
-      ctx.font = `${fontWeight} ${userFontSize}px ${fontFamily}`;
-
-      // Calculate vertical position percentage
-      const titleY = (canvas.height * (textYPercent ?? 12)) / 100;
 
       // Convert hex to rgba helper
       const hexToRgba = (hexStr: string, alpha: number = 0.88) => {
@@ -2861,8 +3187,7 @@ function AnimatedCanvasPreview({
         return `rgba(${r}, ${g}, ${b}, ${alpha})`;
       };
 
-      // Wrap text into multiline if it exceeds max width
-      const maxTextWidth = canvas.width - 60;
+      // Wrap text helper
       const wrapText = (context: CanvasRenderingContext2D, textStr: string, maxW: number) => {
         const words = textStr.split(' ');
         const lines: string[] = [];
@@ -2883,78 +3208,229 @@ function AnimatedCanvasPreview({
         return lines;
       };
 
-      const textLines = wrapText(ctx, text, maxTextWidth);
-      const lineHeight = userFontSize * 1.22;
-      const paddingX = 22;
-      const paddingY = 12;
+      // 5. Hook Overlay Text (Problem Hook at Top - High Contrast & Scroll-Stopping)
+      if (showProblemHook) {
+        const text = hookText || "هل تعاني من ضعف ثبات العطور؟ 😫";
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
 
-      let maxLineWidth = 0;
-      textLines.forEach(line => {
-        const m = ctx.measureText(line);
-        if (m.width > maxLineWidth) maxLineWidth = m.width;
-      });
+        const userFontSize = fontSize || 28;
+        ctx.font = `${fontWeight} ${userFontSize}px ${fontFamily}`;
 
-      const bannerW = Math.min(canvas.width - 24, maxLineWidth + paddingX * 2);
-      const bannerH = textLines.length * lineHeight + paddingY * 2;
-      const bannerX = (canvas.width - bannerW) / 2;
+        const titleY = (canvas.height * (textYPercent ?? 10)) / 100;
+        const maxTextWidth = canvas.width - 60;
+        const textLines = wrapText(ctx, text, maxTextWidth);
+        const lineHeight = userFontSize * 1.22;
+        const paddingX = 20;
+        const paddingY = 10;
 
-      // Custom background pill for readable hook text
-      ctx.fillStyle = hexToRgba(bgColor, 0.90);
-      ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(bannerX, titleY, bannerW, bannerH, 18);
-      } else {
-        ctx.rect(bannerX, titleY, bannerW, bannerH);
+        let maxLineWidth = 0;
+        textLines.forEach(line => {
+          const m = ctx.measureText(line);
+          if (m.width > maxLineWidth) maxLineWidth = m.width;
+        });
+
+        const bannerW = Math.min(canvas.width - 24, maxLineWidth + paddingX * 2);
+        const bannerH = textLines.length * lineHeight + paddingY * 2;
+        const bannerX = (canvas.width - bannerW) / 2;
+
+        // Hook background pill with subtle pulse
+        const hookPulse = 1.0 + Math.sin(progress * Math.PI * 4) * 0.02;
+        ctx.save();
+        ctx.translate(canvas.width / 2, titleY + bannerH / 2);
+        ctx.scale(hookPulse, hookPulse);
+        ctx.translate(-canvas.width / 2, -(titleY + bannerH / 2));
+
+        ctx.fillStyle = hexToRgba(bgColor, 0.92);
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(bannerX, titleY, bannerW, bannerH, 16);
+        } else {
+          ctx.rect(bannerX, titleY, bannerW, bannerH);
+        }
+        ctx.fill();
+
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = borderGlow;
+        ctx.stroke();
+
+        ctx.fillStyle = textColor || '#FFFFFF';
+        ctx.shadowColor = '#000000';
+        ctx.shadowBlur = 10;
+
+        textLines.forEach((line, index) => {
+          const lineY = titleY + paddingY + index * lineHeight;
+          ctx.fillText(line, canvas.width / 2, lineY);
+        });
+        ctx.restore();
+        ctx.restore();
       }
-      ctx.fill();
 
-      // Text with drop shadow
-      ctx.fillStyle = textColor || '#FFFFFF';
-      ctx.shadowColor = '#000000';
-      ctx.shadowBlur = 12;
+      // 6. Dynamic Problem-Solving Badges (Flying in from Left & Right with Timing)
+      // Left Solution Badge (Slides smoothly from left)
+      if (showSolutionLeft && solutionLeft) {
+        ctx.save();
+        // Timing: reaches peak visibility at 0.2 to 0.9 progress
+        const slideInFactor = Math.min(1.0, Math.max(0.0, progress * 4.0));
+        const easedX = -150 + slideInFactor * 165;
+        const badgeY = cardY + cardH * 0.30;
 
-      textLines.forEach((line, index) => {
-        const lineY = titleY + paddingY + index * lineHeight;
-        ctx.fillText(line, canvas.width / 2, lineY);
-      });
-      ctx.restore();
+        ctx.font = `700 13px ${fontFamily}`;
+        const metrics = ctx.measureText(solutionLeft);
+        const bW = metrics.width + 24;
+        const bH = 34;
+        const bX = Math.max(14, easedX);
 
-      // 4. Pulsing "Link in Bio ✨" CTA Button
-      ctx.save();
-      const ctaY = canvas.height - (isLandscape ? 60 : isSquare ? 65 : 85);
-      const pulse = 1.0 + Math.sin(progress * Math.PI * 4) * 0.035;
-      const ctaW = (canvas.width * 0.72) * pulse;
-      const ctaH = 50;
-      const ctaX = (canvas.width - ctaW) / 2;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(bX, badgeY, bW, bH, 17);
+        } else {
+          ctx.rect(bX, badgeY, bW, bH);
+        }
+        ctx.fill();
 
-      const ctaGrad = ctx.createLinearGradient(ctaX, ctaY, ctaX + ctaW, ctaY);
-      ctaGrad.addColorStop(0, '#db2777');
-      ctaGrad.addColorStop(1, '#e11d48');
-      ctx.fillStyle = ctaGrad;
-      ctx.shadowColor = 'rgba(219, 39, 119, 0.65)';
-      ctx.shadowBlur = 18;
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = visualTheme === 'luxury-oud' ? '#f59e0b' : '#38bdf8';
+        ctx.stroke();
 
-      ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(ctaX, ctaY, ctaW, ctaH, 25);
-      } else {
-        ctx.rect(ctaX, ctaY, ctaW, ctaH);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.shadowBlur = 0;
+        ctx.fillText(solutionLeft, bX + 12, badgeY + bH / 2);
+        ctx.restore();
       }
-      ctx.fill();
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 18px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowBlur = 0;
-      ctx.fillText('Link in Bio ✨', canvas.width / 2, ctaY + ctaH / 2);
-      ctx.restore();
+      // Right Feature Badge (Slides smoothly from right)
+      if (showSolutionRight && solutionRight) {
+        ctx.save();
+        const slideInFactorR = Math.min(1.0, Math.max(0.0, (progress - 0.15) * 4.0));
+        const badgeY_R = cardY + cardH * 0.62;
 
-      // 5. Video Progress Bar at Top
+        ctx.font = `700 13px ${fontFamily}`;
+        const metricsR = ctx.measureText(solutionRight);
+        const bW_R = metricsR.width + 24;
+        const bH_R = 34;
+        const targetX = canvas.width - bW_R - 14;
+        const bX_R = canvas.width + 100 - slideInFactorR * (100 + (canvas.width - targetX));
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(Math.min(canvas.width - bW_R - 14, bX_R), badgeY_R, bW_R, bH_R, 17);
+        } else {
+          ctx.rect(Math.min(canvas.width - bW_R - 14, bX_R), badgeY_R, bW_R, bH_R);
+        }
+        ctx.fill();
+
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = visualTheme === 'luxury-oud' ? '#fbbf24' : '#ec4899';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.shadowBlur = 0;
+        ctx.fillText(solutionRight, Math.min(canvas.width - bW_R - 14, bX_R) + 12, badgeY_R + bH_R / 2);
+        ctx.restore();
+      }
+
+      // 7. Social Proof & Verified Buyer Rating Badge (Builds Trust and Confidence)
+      if (showSocialProof && socialProofText) {
+        ctx.save();
+        const proofY = cardY + cardH + 14;
+        ctx.font = `700 12px ${fontFamily}`;
+        const proofMetrics = ctx.measureText(socialProofText);
+        const proofW = Math.min(canvas.width - 32, proofMetrics.width + 28);
+        const proofH = 30;
+        const proofX = (canvas.width - proofW) / 2;
+
+        const proofPop = 1.0 + Math.sin(progress * Math.PI * 2) * 0.02;
+        ctx.save();
+        ctx.translate(canvas.width / 2, proofY + proofH / 2);
+        ctx.scale(proofPop, proofPop);
+        ctx.translate(-canvas.width / 2, -(proofY + proofH / 2));
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(proofX, proofY, proofW, proofH, 15);
+        } else {
+          ctx.rect(proofX, proofY, proofW, proofH);
+        }
+        ctx.fill();
+
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+        ctx.stroke();
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(socialProofText, canvas.width / 2, proofY + proofH / 2);
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // 8. Pulsing High-Converting "Call To Action" Button
+      if (showCta) {
+        ctx.save();
+        const ctaY = canvas.height - (isLandscape ? 56 : isSquare ? 62 : 78);
+        const pulse = 1.0 + Math.sin(progress * Math.PI * 4) * 0.03;
+        const ctaW = (canvas.width * 0.82) * pulse;
+        const ctaH = 46;
+        const ctaX = (canvas.width - ctaW) / 2;
+
+        const ctaGrad = ctx.createLinearGradient(ctaX, ctaY, ctaX + ctaW, ctaY);
+        if (visualTheme === 'luxury-oud') {
+          ctaGrad.addColorStop(0, '#d97706');
+          ctaGrad.addColorStop(1, '#b45309');
+          ctx.shadowColor = 'rgba(217, 119, 6, 0.65)';
+        } else if (visualTheme === 'fresh-matcha') {
+          ctaGrad.addColorStop(0, '#16a34a');
+          ctaGrad.addColorStop(1, '#059669');
+          ctx.shadowColor = 'rgba(22, 163, 74, 0.65)';
+        } else if (visualTheme === 'midnight-sapphire') {
+          ctaGrad.addColorStop(0, '#0284c7');
+          ctaGrad.addColorStop(1, '#2563eb');
+          ctx.shadowColor = 'rgba(2, 132, 199, 0.65)';
+        } else {
+          ctaGrad.addColorStop(0, '#db2777');
+          ctaGrad.addColorStop(1, '#e11d48');
+          ctx.shadowColor = 'rgba(219, 39, 119, 0.65)';
+        }
+
+        ctx.fillStyle = ctaGrad;
+        ctx.shadowBlur = 16;
+
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(ctaX, ctaY, ctaW, ctaH, 23);
+        } else {
+          ctx.rect(ctaX, ctaY, ctaW, ctaH);
+        }
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold 14px ${fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowBlur = 0;
+        ctx.fillText(ctaText, canvas.width / 2, ctaY + ctaH / 2);
+        ctx.restore();
+      }
+
+      // 9. Video Progress Bar at Top
       ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.fillRect(0, 0, canvas.width, 5);
-      ctx.fillStyle = '#ec4899';
-      ctx.fillRect(0, 0, canvas.width * progress, 5);
+      ctx.fillRect(0, 0, canvas.width, 4);
+      ctx.fillStyle = visualTheme === 'luxury-oud' ? '#f59e0b' : visualTheme === 'fresh-matcha' ? '#22c55e' : visualTheme === 'midnight-sapphire' ? '#38bdf8' : '#ec4899';
+      ctx.fillRect(0, 0, canvas.width * progress, 4);
 
       if (isPlaying) {
         animId = requestAnimationFrame(drawFrame);
@@ -2966,7 +3442,12 @@ function AnimatedCanvasPreview({
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [imageSrc, hookText, config, isPlaying, fontFamily, fontSize, fontWeight, textColor, bgColor, textYPercent]);
+  }, [
+    imageSrc, hookText, showProblemHook, solutionLeft, showSolutionLeft, solutionRight, 
+    showSolutionRight, socialProofText, showSocialProof, ctaText, showCta, config, 
+    visualTheme, isPlaying, fontFamily, fontSize, fontWeight, textColor, bgColor, 
+    textYPercent, enableParticles, enableShimmer
+  ]);
 
   const handleDownloadPNG = () => {
     const canvas = canvasRef.current;
@@ -2974,7 +3455,7 @@ function AnimatedCanvasPreview({
     try {
       const dataUrl = canvas.toDataURL('image/png');
       const link = document.createElement('a');
-      link.download = `video-story-template-${Date.now()}.png`;
+      link.download = `cinematic-product-ad-${Date.now()}.png`;
       link.href = dataUrl;
       link.click();
       setDownloaded(true);
@@ -3007,7 +3488,7 @@ function AnimatedCanvasPreview({
           className="text-xs border-slate-700 text-slate-300 hover:bg-slate-800"
         >
           {isPlaying ? <Pause className="w-3.5 h-3.5 mr-1 text-pink-400" /> : <Play className="w-3.5 h-3.5 mr-1 text-emerald-400" />}
-          {isPlaying ? 'Pause Animation' : 'Play Animated Loop'}
+          {isPlaying ? 'إيقاف مؤقت' : 'تشغيل العرض الحي'}
         </Button>
         <Button
           size="sm"
@@ -3015,7 +3496,7 @@ function AnimatedCanvasPreview({
           className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
         >
           {downloaded ? <Check className="w-3.5 h-3.5 mr-1 text-white" /> : <ImageIcon className="w-3.5 h-3.5 mr-1" />}
-          {downloaded ? 'Frame Downloaded! ✓' : 'Download Canvas Frame (PNG)'}
+          {downloaded ? 'تم التحميل بنجاح! ✓' : 'تحميل صورة الإعلان (PNG)'}
         </Button>
       </div>
     </div>
@@ -3030,51 +3511,147 @@ function StoryCreatorSection({
   onClearCampaign?: () => void;
 }) {
   const { campaignBundle, saveCampaignVideo, apiKeys } = useApp();
+  const [activeSubTab, setActiveSubTab] = useState<'canvas' | 'pas' | 'prompts'>('canvas');
   const [loading, setLoading] = useState(false);
   const [isScraping, setIsScraping] = useState(false);
+  const [isGeneratingPAS, setIsGeneratingPAS] = useState(false);
   const [productUrl, setProductUrl] = useState(() => campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || '');
   const [scrapedImage, setScrapedImage] = useState<string>(() => {
-    return campaignBundle?.article?.parts?.find(p => p.type === 'image')?.content || 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=1200&q=80';
+    return campaignBundle?.article?.parts?.find(p => p.type === 'image')?.content || 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=1200&q=80';
   });
   const [scrapeSource, setScrapeSource] = useState<string>('');
-  const [created, setCreated] = useState(() => !!campaignBundle?.video);
+  const [created, setCreated] = useState(true);
+
+  // Problem-Solution Hook & Overlay Badges
   const [hookText, setHookText] = useState(() => {
     if (campaignBundle?.video?.hook) return campaignBundle.video.hook;
     if (campaignBundle?.video?.title) return campaignBundle.video.title;
-    if (campaignData) return `Stop scrolling if you need ${campaignData.primaryKeyword}! 😱`;
-    return '';
+    if (campaignData) return `هل تعاني من مشكلة مع ${campaignData.primaryKeyword}؟ هذا هو الحل الجذري! 😱`;
+    return 'هل تعاني من ضعف ثبات العطور وبهتان الرائحة؟ 😫';
   });
+  const [showProblemHook, setShowProblemHook] = useState(true);
+
+  const [solutionLeft, setSolutionLeft] = useState('💧 ثبات معتق يدوم أكثر من 24 ساعة');
+  const [showSolutionLeft, setShowSolutionLeft] = useState(true);
+
+  const [solutionRight, setSolutionRight] = useState('🌿 خلاصة طبيعية نقية 100% بدون كحول');
+  const [showSolutionRight, setShowSolutionRight] = useState(true);
+
+  const [socialProofText, setSocialProofText] = useState('⭐⭐⭐⭐⭐ 4.9/5 | أكثر من 1,450 عميل راضٍ وموثق');
+  const [showSocialProof, setShowSocialProof] = useState(true);
+
+  const [ctaText, setCtaText] = useState('اطلب الآن بخصم 40% من الرابط في البايو ✨');
+  const [showCta, setShowCta] = useState(true);
+
   const [format, setFormat] = useState(() => campaignBundle?.video?.format || 'TikTok/Reel (9:16)');
-  const [copiedScript, setCopiedScript] = useState(false);
+  const [visualTheme, setVisualTheme] = useState('luxury-oud');
+  const [enableParticles, setEnableParticles] = useState(true);
+  const [enableShimmer, setEnableShimmer] = useState(true);
 
   // Typography & Text Customization States
   const [fontFamily, setFontFamily] = useState('Montserrat, sans-serif');
-  const [fontSize, setFontSize] = useState(36);
+  const [fontSize, setFontSize] = useState(28);
   const [fontWeight, setFontWeight] = useState('800');
   const [textColor, setTextColor] = useState('#FFFFFF');
   const [bgColor, setBgColor] = useState('#0F172A');
-  const [textYPercent, setTextYPercent] = useState(12);
+  const [textYPercent, setTextYPercent] = useState(10);
 
-  const lastVideoTimestampRef = React.useRef<number | undefined>(campaignBundle?.video?.timestamp);
+  // Script & PAS Strategy State
+  const [pasData, setPasData] = useState<{
+    problem: string;
+    agitation: string;
+    solution1: string;
+    solution2: string;
+    socialProof: string;
+    cta: string;
+    script: string;
+    postAdCopy: string;
+  }>({
+    problem: 'المشكلة الشائعة: 85% من الناس يعانون من تلاشي رائحة العطر بعد ساعات قليلة أو تسببه في حساسية بالجلد.',
+    agitation: 'التفاقم: إهدار مبالغ طائلة على زجاجات تجارية لا تدوم، والشعور بالإحراج في المناسبات الهامة.',
+    solution1: 'الحل الأول: تركيبة مركزة من دهن العود المعتق وثبات فائق يدوم 24 ساعة برشة واحدة فقط.',
+    solution2: 'الميزة الفريدة: مستخلص نقي 100% بدون أي كحول مضاف، آمن تماماً على البشرة والملابس.',
+    socialProof: '⭐⭐⭐⭐⭐ تقييم 4.9/5 بناءً على 1,450+ تقييم حقيقي: "أفضل عطر اشتريته هذا العام، الثبات خيالي!"',
+    cta: 'احصل على عبوتك اليوم مع شحن مجاني وخصم 40% لفترة محدودة من الرابط في البايو.',
+    script: `[0:00 - 0:05] الخطاف الجاذب (Problem Hook):
+"تعبت من العطور اللي تختفي بعد ساعة وتضيع فلوسك عالفاضي؟ 😫"
 
-  const handleCopyScript = () => {
-    const textToCopy = `Title / Hook: ${hookText || "You won't believe this Amazon find! 😱"}\nFormat: ${format}\n\nScript Breakdown:\n[0:00-0:05] ${hookText || "You won't believe this Amazon find! 😱"}\n[0:05-0:25] Real hands-on experience and specs.\n[0:25-0:50] Key results and top advantages.\n[0:50-1:00] Click the link in bio for the exclusive discount!`;
-    navigator.clipboard.writeText(textToCopy);
-    setCopiedScript(true);
-    setTimeout(() => setCopiedScript(false), 2000);
+[0:05 - 0:18] تفاقم المشكلة (Agitation):
+"أغلب العطور التجارية مليانة كحول ومواد مخففة تتبخر فوراً وتسيبك محرج بنص اليوم."
+
+[0:18 - 0:38] استعراض الحل والميزات الفائقة (Solution & Features):
+"هنا يجي الحل السحري! تركيبة مركزة من العود الطبيعي المعتق، ثبات حقيقي يدوم 24 ساعة متواصلة مع فوحان يأسر الحواس."
+
+[0:38 - 0:48] الدليل الاجتماعي وثقة المشترين (Social Proof):
+"أكثر من 1,400 تقييم 5 نجوم وضمان استرجاع كامل لو ما عجبك الثبات!"
+
+[0:48 - 0:60] النداء الفوري لاتخاذ إجراء (Urgent CTA):
+"الكمية محدودة جداً! اضغط على الرابط في البايو واطلب الآن بخصم 40% قبل نفاد العرض 🚀"`,
+    postAdCopy: `هل تعاني من ضعف ثبات العطور وسرعة تلاشيها؟ 😫💔
+
+أكبر مشكلة تواجه عشاق الأناقة هي إن العطر يختفي بعد ساعة واحدة بس!
+
+الحل وصلك اليوم:
+✨ ثبات أسطوري يدوم أكثر من 24 ساعة برشة واحدة
+🌿 خلاصة دهن عود نقي 100% خالي تماماً من الكحول
+🛡️ ضمان ذهبي للاسترجاع وتوصيل سريع لباب بيتك
+⭐ تقييم 4.9/5 من أكثر من 1,450 مشترٍ موثق
+
+🔥 خصم حصري 40% لأول 50 طلب اليوم فقط!
+👇 اطلب الآن عبر الرابط في البايو واستمتع بفخامة لا تُنسى
+#عطور #عود_فاخر #ثبات_وعطر #عناية #عروض_حصرية`
+  });
+
+  // Cinematic Prompts Presets
+  const [selectedPromptPreset, setSelectedPromptPreset] = useState<'oud' | 'skincare' | 'macro' | 'tech' | 'coffee' | 'jewelry'>('oud');
+  const [copiedPromptKey, setCopiedPromptKey] = useState<string | null>(null);
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [copiedAdCopy, setCopiedAdCopy] = useState(false);
+
+  const cinematicPresets = {
+    oud: {
+      name: '🪵 عطور شرقية وفاخرة (Luxury Oud & Amber)',
+      imagePrompt: 'Ultra-luxurious perfume bottle nestled between ancient dark natural oud wood branches, warm golden rim lighting, rich amber shadows, photorealistic glass and metallic reflections, 8k resolution, cinematic commercial product photography, 35mm lens --ar 9:16 --v 6.1 --style raw',
+      videoPrompt: 'Cinematic slow camera orbit around the luxury perfume bottle, subtle drifting mist particles, warm golden light sweep across the metallic cap and faceted glass bottle, hyper-realistic, ultra-smooth motion, 4k 60fps.',
+      cameraSettings: 'Camera: Slow 360 Orbit & Push-in | Lighting: Golden Rim & Specular Flare | Atmosphere: Drifting Bokeh Particles | FPS: 60fps 4K'
+    },
+    skincare: {
+      name: '🌸 مستحضرات عناية وبشرة طبيعية (Floral Skincare)',
+      imagePrompt: 'Minimalist purple luxury cosmetic tube centered on a soft pastel surface surrounded by blooming purple freesia flowers, floating delicate soap bubbles, soft studio diffuser lighting, delicate botanical shadows, high-end beauty commercial, 8k --ar 9:16',
+      videoPrompt: 'Slow vertical tilt up, flower petals gently swaying in a soft natural breeze, iridescent bubbles slowly rising in the blurred background, ultra-smooth commercial motion, luminous pastel reflection.',
+      cameraSettings: 'Camera: Slow Tilt Up & Macro Focus | Lighting: Soft Studio Diffuser | Atmosphere: Floating Soap Bubbles & Swaying Petals'
+    },
+    macro: {
+      name: '💧 ماكرو قطرات الماء والنضارة (Botanical Macro Splash)',
+      imagePrompt: 'Extreme macro close-up of a frosted green cosmetic bottle surface with crisp condensation droplets, a single thick glossy water droplet gliding down the text surface, fresh botanical rim lighting, shallow depth of field, 8k --ar 9:16',
+      videoPrompt: 'Micro-movement camera tracking the glossy water droplet rolling smoothly down the bottle surface, light refractions shimmering on water droplets, ultra-slow motion 120fps feel, crisp crystal clarity.',
+      cameraSettings: 'Camera: Micro Tracking Zoom | Lighting: Crisp Sunbeam Refraction | Atmosphere: Gliding Water Condensation'
+    },
+    tech: {
+      name: '⌚ ساعات ذكية وتيتانيوم إلكتروني (High-Tech Chrono & Watches)',
+      imagePrompt: 'Matte black and brushed titanium smartwatch floating above a dark futuristic obsidian rock base, neon cyan and violet edge lighting, ultra-sharp display metrics, volumetric smoke atmosphere, 8k product render --ar 9:16',
+      videoPrompt: 'Dynamic slow camera push-in with electric cyan light sweep traversing the glass watchface, floating carbon fiber particles, sleek premium tech showcase.',
+      cameraSettings: 'Camera: Dynamic Push-in & Dutch Angle | Lighting: Cyber Neon Edge Glint | Atmosphere: Floating Carbon Dust'
+    },
+    coffee: {
+      name: '☕ قهوة ومشروبات فاخرة (Artisan Espresso & Gourmet)',
+      imagePrompt: 'Artisan matte ceramic coffee cup on dark textured slate surrounded by roasted arabica beans, thick golden crema, rich aromatic steam swirling upwards, warm morning cinematic backlight, 8k commercial --ar 9:16',
+      videoPrompt: 'Smooth slow-motion close up of swirling aromatic steam rising gracefully from the rich crema, subtle warm sunbeams shifting across the roasted coffee beans.',
+      cameraSettings: 'Camera: Slow Pan & Shallow Focus | Lighting: Warm Backlit Sunbeam | Atmosphere: Swirling Aromatic Steam'
+    },
+    jewelry: {
+      name: '💍 مجوهرات ألماس وذهب برّاق (Diamond & Gold Jewelry)',
+      imagePrompt: 'Pure 18k solid gold diamond ring resting on deep emerald velvet cushion, prismatic light dispersion creating rainbow caustics, macro jewelry studio lighting, ultra-luxury high jewelry catalogue, 8k --ar 9:16',
+      videoPrompt: 'Slow rotating turntable movement, dazzling diamond rainbow sparkles catching the light, golden metallic sheen shimmering across the band, hyper-crisp reflections.',
+      cameraSettings: 'Camera: Smooth 360 Turntable | Lighting: Prismatic Gemstone Caustics | Atmosphere: Dazzling Sparkle Flashes'
+    }
   };
 
-  useEffect(() => {
-    const video = campaignBundle?.video;
-    if (video && video.timestamp !== lastVideoTimestampRef.current) {
-      lastVideoTimestampRef.current = video.timestamp;
-      queueMicrotask(() => {
-        if (video.hook) setHookText(video.hook);
-        else if (video.title) setHookText(video.title);
-        setCreated(true);
-      });
-    }
-  }, [campaignBundle?.video]);
+  const handleCopyText = (text: string, key: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedPromptKey(key);
+    setTimeout(() => setCopiedPromptKey(null), 2000);
+  };
 
   const handleScrapeProductUrl = async (targetUrl?: string) => {
     const urlToScrape = targetUrl || productUrl;
@@ -3094,8 +3671,8 @@ function StoryCreatorSection({
       const data = await res.json();
       if (res.ok && data.image) {
         setScrapedImage(data.image);
-        if (data.title && !hookText) {
-          setHookText(`Stop scrolling if you need ${data.title}! 😱`);
+        if (data.title) {
+          setHookText(`هل تعاني من مشكلة مع ${data.title}؟ الحل الفوري هنا! 😱`);
         }
         setScrapeSource(data.source === 'html_og_metadata' ? 'OG Metadata ✓' : data.source === 'ai_product_scraper' ? 'AI Scraper ✓' : 'Direct Photo ✓');
       }
@@ -3106,45 +3683,116 @@ function StoryCreatorSection({
     }
   };
 
-  const handleCreate = async () => {
-    setLoading(true);
-    if (productUrl && (!scrapedImage || scrapedImage.includes('unsplash'))) {
-      await handleScrapeProductUrl();
+  // AI-Powered PAS Generator (Problem, Agitation, Solution, Trust Badges, Video Script & Ad Copy)
+  const handleGeneratePASStrategy = async () => {
+    setIsGeneratingPAS(true);
+    const targetProduct = campaignData?.primaryKeyword || productUrl || 'المنتج المميز';
+    
+    try {
+      const prompt = `أنت خبير تسويق رقمي وصانع إعلانات فيروسية (Viral Ads Strategist) محترف في علم نفس المشتري وصيغ (PAS: Problem-Agitate-Solve) و (AIDA).
+المنتج المستهدف: "${targetProduct}".
+
+المطلوب:
+1. توليد خطاف جاذب للمشكلة (Problem Hook) يخاطب الألم المباشر للمشاهد ليوقفه عن التمرير في ريلز وتيك توك.
+2. حل للمشكلة (Solution 1) يبرز النتيجة الفورية.
+3. ميزة فريدة (Solution 2) تضمن الجودة والثقة.
+4. دليل اجتماعي وتقييم موثق (Social Proof).
+5. نداء لاتخاذ إجراء عاجل مع خصم (Urgent CTA).
+6. سيناريو فيديو تفصيلي من 4 مشاهد محددة بالثواني (0-5s, 5-20s, 20-40s, 40-60s).
+7. نص بوست إعلاني جذاب لمنصات إنستغرام وتيك توك وفيسبوك يحتوي على إيموجيات وهاشتاغات.
+
+أعد النتيجة بصيغة JSON فقط بهذا التنسيق:
+{
+  "problem": "...",
+  "agitation": "...",
+  "solution1": "...",
+  "solution2": "...",
+  "socialProof": "...",
+  "cta": "...",
+  "script": "...",
+  "postAdCopy": "..."
+}`;
+
+      const res = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          apiKey: apiKeys?.geminiKey || apiKeys?.gemini,
+          systemInstruction: 'You are an Elite Video Marketing Director & Conversion Copywriter. Return pure valid JSON only.',
+          language: 'ar'
+        })
+      });
+
+      const json = await res.json();
+      if (json.text) {
+        let cleanText = json.text.trim();
+        if (cleanText.startsWith('```json')) cleanText = cleanText.replace(/```json\n?/, '').replace(/```$/, '');
+        else if (cleanText.startsWith('```')) cleanText = cleanText.replace(/```\n?/, '').replace(/```$/, '');
+
+        const parsed = JSON.parse(cleanText);
+        setPasData(parsed);
+
+        // Apply directly to canvas overlays
+        if (parsed.problem) setHookText(parsed.problem.slice(0, 75));
+        if (parsed.solution1) setSolutionLeft(parsed.solution1.slice(0, 45));
+        if (parsed.solution2) setSolutionRight(parsed.solution2.slice(0, 45));
+        if (parsed.socialProof) setSocialProofText(parsed.socialProof.slice(0, 50));
+        if (parsed.cta) setCtaText(parsed.cta.slice(0, 45));
+
+        // Save to campaign bundle
+        saveCampaignVideo(
+          {
+            title: parsed.problem || targetProduct,
+            hook: parsed.problem || targetProduct,
+            script: parsed.script || '',
+            description: parsed.postAdCopy || '',
+            format
+          },
+          {
+            primaryKeyword: targetProduct,
+            niche: campaignData?.niche,
+            supportingKeywords: campaignData?.supportingKeywords
+          }
+        );
+      }
+    } catch (e) {
+      console.warn("PAS generation fallback to custom rules:", e);
+    } finally {
+      setIsGeneratingPAS(false);
     }
-    setTimeout(() => {
-      setLoading(false);
-      setCreated(true);
-      const text = hookText || `Stop scrolling if you need ${campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || 'this product'}! 😱`;
-      saveCampaignVideo(
-        {
-          title: text,
-          hook: text,
-          script: `[0:00-0:05] ${text}\n[0:05-0:25] Real hands-on experience and specs.\n[0:25-0:50] Key results and top advantages.\n[0:50-1:00] Click the link in bio for the exclusive discount!`,
-          description: `Video script and visual story for ${campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || 'Active Campaign'}`,
-          format
-        },
-        {
-          primaryKeyword: campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || 'Active Product',
-          niche: campaignData?.niche || campaignBundle?.niche,
-          supportingKeywords: campaignData?.supportingKeywords || campaignBundle?.supportingKeywords
-        }
-      );
-    }, 800);
+  };
+
+  const handleApplyPASToCanvas = () => {
+    if (pasData.problem) setHookText(pasData.problem.slice(0, 75));
+    if (pasData.solution1) setSolutionLeft(pasData.solution1.slice(0, 45));
+    if (pasData.solution2) setSolutionRight(pasData.solution2.slice(0, 45));
+    if (pasData.socialProof) setSocialProofText(pasData.socialProof.slice(0, 50));
+    if (pasData.cta) setCtaText(pasData.cta.slice(0, 45));
+    setActiveSubTab('canvas');
   };
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+      {/* Header & Active Campaign Bar */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Video & Story Creator</h2>
-          <p className="text-slate-400">Turn product links and keywords into viral short-form video templates instantly (Stories/Reels/Pins).</p>
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-pink-500/20 border border-pink-500/40 flex items-center justify-center text-pink-400">
+              <Video className="w-4 h-4" />
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-white">استوديو الفيديو وصانع الإعلانات السينمائية</h2>
+          </div>
+          <p className="text-slate-400 text-sm mt-1">
+            صمم فيديوهات مبهرة تعتمد على علم نفس المشتري (المشكلة والحل)، مع تأثيرات سينمائية وبرومبتات احترافية لـ Kling AI و Runway.
+          </p>
         </div>
 
         {campaignData && (
-          <div className="flex items-center gap-2 bg-pink-950/60 border border-pink-500/40 px-3 py-1.5 rounded-xl">
-            <Video className="w-4 h-4 text-pink-400 shrink-0" />
-            <span className="text-xs text-pink-200">
-              حملة نشطة: <strong>{campaignData.primaryKeyword}</strong>
+          <div className="flex items-center gap-2 bg-pink-950/60 border border-pink-500/40 px-3.5 py-1.5 rounded-xl shadow-sm">
+            <Sparkles className="w-4 h-4 text-pink-400 shrink-0 animate-pulse" />
+            <span className="text-xs text-pink-200 font-medium">
+              منتج الحملة: <strong>{campaignData.primaryKeyword}</strong>
             </span>
             {onClearCampaign && (
               <button 
@@ -3159,218 +3807,520 @@ function StoryCreatorSection({
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="p-6 space-y-4">
-          <h3 className="font-semibold">Source Assets</h3>
-          <div>
-            <Label>Product / Image URL</Label>
-            <div className="flex gap-2 mt-1">
-              <Input 
-                placeholder="Paste Amazon, AliExpress, Shopify link or image URL..." 
-                value={productUrl}
-                onChange={(e) => setProductUrl(e.target.value)}
-                onBlur={() => {
-                  if (productUrl.startsWith('http')) handleScrapeProductUrl();
-                }}
-              />
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={() => handleScrapeProductUrl()} 
-                disabled={isScraping}
-                className="shrink-0 border-pink-500/40 text-pink-300 hover:bg-pink-950/40"
+      {/* Navigation Sub-Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
+        <button
+          onClick={() => setActiveSubTab('canvas')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+            activeSubTab === 'canvas'
+              ? 'bg-pink-600/20 text-pink-400 border border-pink-500/40 shadow-sm'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+          }`}
+        >
+          <Play className="w-4 h-4" /> 🎬 المحرر والقماش السينمائي الحي
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('pas')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+            activeSubTab === 'pas'
+              ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-500/40 shadow-sm'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+          }`}
+        >
+          <Zap className="w-4 h-4" /> 🧠 استراتيجية المشكلة والحل (PAS) وسيناريو الإعلان
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('prompts')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+            activeSubTab === 'prompts'
+              ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+          }`}
+        >
+          <Wand2 className="w-4 h-4" /> 💎 برومبتات الفيديو السينمائي (Kling & Runway AI)
+        </button>
+      </div>
+
+      {/* SUB-TAB 1: LIVE ANIMATED CANVAS & OVERLAYS */}
+      {activeSubTab === 'canvas' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Controls Column */}
+          <Card className="p-6 space-y-4 bg-slate-900/80 border-slate-800">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-white flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-pink-400" /> إعدادات الإعلان وعناصر الإبهار
+              </h3>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleGeneratePASStrategy}
+                disabled={isGeneratingPAS}
+                className="text-[11px] h-7 border-pink-500/40 text-pink-300 hover:bg-pink-950/40"
               >
-                {isScraping ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
-                {isScraping ? 'Scraping...' : 'Extract Image'}
+                {isGeneratingPAS ? <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1" /> : <Wand2 className="w-3.5 h-3.5 mr-1" />}
+                {isGeneratingPAS ? 'توليد بالـ AI...' : 'ملء ذكي بالـ AI'}
               </Button>
             </div>
-            {scrapeSource && (
-              <p className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1 font-medium">
-                <CheckCircle2 className="w-3 h-3" /> Extracted main product image ({scrapeSource})
-              </p>
-            )}
-          </div>
-          <div>
-            <Label>Video Format / Aspect Ratio</Label>
-            <Select className="mt-1" value={format} onChange={(e) => setFormat(e.target.value)}>
-              <option value="TikTok/Reel (9:16)">TikTok / Reel / Story (9:16)</option>
-              <option value="Facebook Square (1:1)">Instagram / Facebook Square (1:1)</option>
-              <option value="Pinterest Pin (2:3)">Pinterest Pin (2:3)</option>
-              <option value="YouTube Landscape (16:9)">YouTube / Web Landscape (16:9)</option>
-            </Select>
-          </div>
-          <div>
-            <Label>Hook Overlay Text</Label>
-            <Input 
-              placeholder="e.g. You won't believe this Amazon find!" 
-              className="mt-1"
-              value={hookText}
-              onChange={(e) => setHookText(e.target.value)}
-            />
-          </div>
 
-          <div className="pt-3 border-t border-slate-800 space-y-3">
-            <h4 className="text-xs font-semibold text-pink-300 uppercase tracking-wider flex items-center gap-1.5">
-              <PenTool className="w-3.5 h-3.5 text-pink-400" /> Typography Customization
-            </h4>
+            {/* Source Image & Scraper */}
+            <div>
+              <Label className="text-xs text-slate-300">رابط صورة المنتج أو صفحة البيع</Label>
+              <div className="flex gap-2 mt-1">
+                <Input 
+                  placeholder="رابط أمازون، علي إكسبريس، أو رابط صورة مباشرة..." 
+                  value={productUrl}
+                  onChange={(e) => setProductUrl(e.target.value)}
+                  className="text-xs"
+                  onBlur={() => {
+                    if (productUrl.startsWith('http')) handleScrapeProductUrl();
+                  }}
+                />
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => handleScrapeProductUrl()} 
+                  disabled={isScraping}
+                  className="shrink-0 border-pink-500/40 text-pink-300 hover:bg-pink-950/40 text-xs"
+                >
+                  {isScraping ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5 mr-1" />}
+                  {isScraping ? 'جلب...' : 'استخراج'}
+                </Button>
+              </div>
+              {scrapeSource && (
+                <p className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1 font-medium">
+                  <CheckCircle2 className="w-3 h-3" /> تم استخراج الصورة بنجاح ({scrapeSource})
+                </p>
+              )}
+            </div>
 
+            {/* Format & Theme */}
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <Label className="text-xs">Font Family</Label>
-                <Select 
-                  className="mt-1 text-xs" 
-                  value={fontFamily} 
-                  onChange={(e) => setFontFamily(e.target.value)}
-                >
-                  <option value="Montserrat, sans-serif">Montserrat (Modern)</option>
-                  <option value="Impact, sans-serif">Impact (Viral Meme)</option>
-                  <option value="Anton, sans-serif">Anton (Bold Display)</option>
-                  <option value="Inter, sans-serif">Inter (Clean UI)</option>
-                  <option value="system-ui, sans-serif">System UI (Native)</option>
+                <Label className="text-xs text-slate-300">أبعاد الفيديو</Label>
+                <Select className="mt-1 text-xs" value={format} onChange={(e) => setFormat(e.target.value)}>
+                  <option value="TikTok/Reel (9:16)">Reels / TikTok (9:16)</option>
+                  <option value="Facebook Square (1:1)">Square / Feed (1:1)</option>
+                  <option value="Pinterest Pin (2:3)">Pinterest Pin (2:3)</option>
+                  <option value="YouTube Landscape (16:9)">YouTube / Web (16:9)</option>
                 </Select>
               </div>
 
               <div>
-                <Label className="text-xs">Font Weight</Label>
-                <Select 
-                  className="mt-1 text-xs" 
-                  value={fontWeight} 
-                  onChange={(e) => setFontWeight(e.target.value)}
-                >
-                  <option value="900">Black (900)</option>
-                  <option value="800">Extra Bold (800)</option>
-                  <option value="700">Bold (700)</option>
-                  <option value="400">Regular (400)</option>
+                <Label className="text-xs text-slate-300">طابع الإضاءة والخلفية</Label>
+                <Select className="mt-1 text-xs" value={visualTheme} onChange={(e) => setVisualTheme(e.target.value)}>
+                  <option value="luxury-oud">🪵 عود وفاخر (Amber Gold)</option>
+                  <option value="lavender-bloom">🌸 لافندر وزهور (Soft Lilac)</option>
+                  <option value="fresh-matcha">💧 ماكرو نباتي (Fresh Dew)</option>
+                  <option value="midnight-sapphire">🌌 ياقوتي ليلي (Sapphire Blue)</option>
+                  <option value="cyber-dark">⚡ سايبر داكن (Neon Contrast)</option>
                 </Select>
               </div>
             </div>
 
-            <div>
-              <div className="flex justify-between items-center text-xs text-slate-300">
-                <Label className="text-xs font-semibold text-pink-200">حجم الخط (Font Size)</Label>
-                <span className="font-mono text-[11px] text-pink-300 font-bold">{fontSize}px</span>
+            {/* Problem Hook Input */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-800">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-pink-300 flex items-center gap-1">
+                  🔴 عبارة خطاف المشكلة (Problem Hook)
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => setShowProblemHook(!showProblemHook)}
+                  className={`text-[10px] px-2 py-0.5 rounded ${showProblemHook ? 'bg-pink-600/30 text-pink-300' : 'bg-slate-800 text-slate-500'}`}
+                >
+                  {showProblemHook ? 'مفعّل ✓' : 'معطّل'}
+                </button>
               </div>
-              <input 
-                type="range" 
-                min={16} 
-                max={84} 
-                value={fontSize} 
-                onChange={(e) => setFontSize(Number(e.target.value))}
-                className="w-full mt-1.5 accent-pink-500 h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer"
+              <Input 
+                placeholder="مثال: تعاني من ضعف ثبات العطور وبهتان الرائحة؟ 😫" 
+                value={hookText}
+                onChange={(e) => setHookText(e.target.value)}
+                className="text-xs border-pink-500/30 focus:border-pink-500"
               />
             </div>
 
-            <div>
-              <div className="flex justify-between items-center text-xs text-slate-300">
-                <Label className="text-xs font-semibold text-pink-200">موقع النص على الفيديو (Text Position)</Label>
-                <span className="font-mono text-[11px] text-pink-300 font-bold">{textYPercent}%</span>
+            {/* Flying Solutions Badges */}
+            <div className="space-y-2 pt-2 border-t border-slate-800">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-sky-300">
+                  🟢 الحل المباشر (شارة تنزلق من اليمين)
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => setShowSolutionLeft(!showSolutionLeft)}
+                  className={`text-[10px] px-2 py-0.5 rounded ${showSolutionLeft ? 'bg-sky-600/30 text-sky-300' : 'bg-slate-800 text-slate-500'}`}
+                >
+                  {showSolutionLeft ? 'مفعّل ✓' : 'معطّل'}
+                </button>
               </div>
-              <div className="flex items-center gap-1.5 mt-1 mb-1.5">
-                <Button 
-                  type="button" 
-                  size="sm" 
-                  variant={textYPercent === 10 ? 'default' : 'outline'}
-                  onClick={() => setTextYPercent(10)}
-                  className={`text-[11px] h-7 px-2.5 font-medium ${textYPercent === 10 ? 'bg-pink-600 text-white border-pink-500' : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'}`}
+              <Input 
+                placeholder="مثال: 💧 ثبات معتق يدوم 24 ساعة برشة واحدة" 
+                value={solutionLeft}
+                onChange={(e) => setSolutionLeft(e.target.value)}
+                className="text-xs border-sky-500/30"
+              />
+
+              <div className="flex items-center justify-between pt-1">
+                <Label className="text-xs font-semibold text-emerald-300">
+                  🔵 الميزة الفريدة (شارة تنزلق من اليسار)
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => setShowSolutionRight(!showSolutionRight)}
+                  className={`text-[10px] px-2 py-0.5 rounded ${showSolutionRight ? 'bg-emerald-600/30 text-emerald-300' : 'bg-slate-800 text-slate-500'}`}
                 >
-                  أعلى (Top)
-                </Button>
-                <Button 
-                  type="button" 
-                  size="sm" 
-                  variant={textYPercent === 42 ? 'default' : 'outline'}
-                  onClick={() => setTextYPercent(42)}
-                  className={`text-[11px] h-7 px-2.5 font-medium ${textYPercent === 42 ? 'bg-pink-600 text-white border-pink-500' : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'}`}
-                >
-                  وسط (Center)
-                </Button>
-                <Button 
-                  type="button" 
-                  size="sm" 
-                  variant={textYPercent === 72 ? 'default' : 'outline'}
-                  onClick={() => setTextYPercent(72)}
-                  className={`text-[11px] h-7 px-2.5 font-medium ${textYPercent === 72 ? 'bg-pink-600 text-white border-pink-500' : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'}`}
-                >
-                  أسفل (Bottom)
-                </Button>
+                  {showSolutionRight ? 'مفعّل ✓' : 'معطّل'}
+                </button>
               </div>
-              <input 
-                type="range" 
-                min={5} 
-                max={82} 
-                value={textYPercent} 
-                onChange={(e) => setTextYPercent(Number(e.target.value))}
-                className="w-full accent-pink-500 h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer"
+              <Input 
+                placeholder="مثال: 🌿 مستخلص طبيعي نقي 100% بدون كحول" 
+                value={solutionRight}
+                onChange={(e) => setSolutionRight(e.target.value)}
+                className="text-xs border-emerald-500/30"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <div>
-                <Label className="text-xs">Text Color</Label>
-                <div className="flex items-center gap-2 mt-1">
-                  <input 
-                    type="color" 
-                    value={textColor} 
-                    onChange={(e) => setTextColor(e.target.value)}
-                    className="w-7 h-7 rounded border border-slate-700 bg-transparent cursor-pointer p-0.5"
-                  />
-                  <span className="text-[11px] font-mono text-slate-400 uppercase">{textColor}</span>
-                </div>
+            {/* Social Proof & Rating Badge */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-800">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-amber-300 flex items-center gap-1">
+                  ⭐ تجارب المشترين وبناء الثقة (Social Proof)
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => setShowSocialProof(!showSocialProof)}
+                  className={`text-[10px] px-2 py-0.5 rounded ${showSocialProof ? 'bg-amber-600/30 text-amber-300' : 'bg-slate-800 text-slate-500'}`}
+                >
+                  {showSocialProof ? 'مفعّل ✓' : 'معطّل'}
+                </button>
               </div>
-
-              <div>
-                <Label className="text-xs">Pill Background</Label>
-                <div className="flex items-center gap-2 mt-1">
-                  <input 
-                    type="color" 
-                    value={bgColor} 
-                    onChange={(e) => setBgColor(e.target.value)}
-                    className="w-7 h-7 rounded border border-slate-700 bg-transparent cursor-pointer p-0.5"
-                  />
-                  <span className="text-[11px] font-mono text-slate-400 uppercase">{bgColor}</span>
-                </div>
-              </div>
+              <Input 
+                placeholder="مثال: ⭐⭐⭐⭐⭐ 4.9/5 | أكثر من 1,450 مشترٍ موثق" 
+                value={socialProofText}
+                onChange={(e) => setSocialProofText(e.target.value)}
+                className="text-xs border-amber-500/30 text-amber-200"
+              />
             </div>
-          </div>
 
-          <Button className="w-full bg-pink-600 hover:bg-pink-700 text-white font-medium" onClick={handleCreate} disabled={loading || isScraping}>
-            {loading ? 'Generating Canvas...' : 'Generate Live Animated Template'}
-          </Button>
-        </Card>
+            {/* CTA Button */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-800">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-rose-300">
+                  ⚡ زر الحث على الشراء (Call To Action)
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => setShowCta(!showCta)}
+                  className={`text-[10px] px-2 py-0.5 rounded ${showCta ? 'bg-rose-600/30 text-rose-300' : 'bg-slate-800 text-slate-500'}`}
+                >
+                  {showCta ? 'مفعّل ✓' : 'معطّل'}
+                </button>
+              </div>
+              <Input 
+                placeholder="مثال: اطلب الآن بخصم 40% من الرابط في البايو ✨" 
+                value={ctaText}
+                onChange={(e) => setCtaText(e.target.value)}
+                className="text-xs"
+              />
+            </div>
 
-        <Card className="p-6 col-span-2 bg-slate-900 border-slate-800 flex flex-col items-center justify-center min-h-[450px]">
-          {created ? (
+            {/* Visual FX Toggles */}
+            <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
+              <label className="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={enableParticles}
+                  onChange={(e) => setEnableParticles(e.target.checked)}
+                  className="rounded border-slate-700 text-pink-600"
+                />
+                جزيئات إضاءة سينمائية (Bokeh)
+              </label>
+
+              <label className="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={enableShimmer}
+                  onChange={(e) => setEnableShimmer(e.target.checked)}
+                  className="rounded border-slate-700 text-pink-600"
+                />
+                مسح ضوئي ثلاثي الأبعاد (Shimmer)
+              </label>
+            </div>
+          </Card>
+
+          {/* Live Preview Canvas Column */}
+          <Card className="p-6 col-span-2 bg-slate-900/90 border-slate-800 flex flex-col items-center justify-center min-h-[500px]">
             <div className="flex flex-col items-center animate-in zoom-in-95 w-full space-y-6">
               <AnimatedCanvasPreview
                 imageSrc={scrapedImage}
                 hookText={hookText}
+                showProblemHook={showProblemHook}
+                solutionLeft={solutionLeft}
+                showSolutionLeft={showSolutionLeft}
+                solutionRight={solutionRight}
+                showSolutionRight={showSolutionRight}
+                socialProofText={socialProofText}
+                showSocialProof={showSocialProof}
+                ctaText={ctaText}
+                showCta={showCta}
                 format={format}
+                visualTheme={visualTheme}
                 fontFamily={fontFamily}
                 fontSize={fontSize}
                 fontWeight={fontWeight}
                 textColor={textColor}
                 bgColor={bgColor}
                 textYPercent={textYPercent}
+                enableParticles={enableParticles}
+                enableShimmer={enableShimmer}
               />
-              <div className="flex justify-center gap-4">
-                <Button 
-                  variant="outline" 
-                  onClick={handleCopyScript} 
-                  className="border-pink-500/40 text-pink-300 hover:bg-pink-950/40 text-xs"
-                >
-                  {copiedScript ? <Check className="w-4 h-4 mr-2 text-emerald-400" /> : <Copy className="w-4 h-4 mr-2" />}
-                  {copiedScript ? 'Copied Script ✓' : 'Copy Video Script'}
-                </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* SUB-TAB 2: PAS PROBLEM-AGITATION-SOLVE STRATEGY & AD COPY */}
+      {activeSubTab === 'pas' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <Card className="p-6 space-y-5 bg-slate-900 border-slate-800">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-semibold text-white flex items-center gap-2">
+                <Zap className="w-4 h-4 text-amber-400" /> نموذج الإقناع (PAS Framework)
+              </h3>
+              <Button
+                size="sm"
+                onClick={handleGeneratePASStrategy}
+                disabled={isGeneratingPAS}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs"
+              >
+                {isGeneratingPAS ? <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1" /> : <Wand2 className="w-3.5 h-3.5 mr-1" />}
+                {isGeneratingPAS ? 'جاري التوليد...' : 'توليد استراتيجية جديدة'}
+              </Button>
+            </div>
+
+            {/* PAS Breakdown Cards */}
+            <div className="space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 space-y-1">
+                <span className="text-rose-400 font-bold uppercase tracking-wider block">1. المشكلة الصادمة (Problem Hook)</span>
+                <p className="text-slate-200 leading-relaxed">{pasData.problem}</p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/30 space-y-1">
+                <span className="text-amber-400 font-bold uppercase tracking-wider block">2. تفاقم الألم والشعور بالإهدار (Agitation)</span>
+                <p className="text-slate-200 leading-relaxed">{pasData.agitation}</p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-sky-950/40 border border-sky-500/30 space-y-1">
+                <span className="text-sky-400 font-bold uppercase tracking-wider block">3. الحل الفوري والميزة الفريدة (Solution & Unique Feature)</span>
+                <p className="text-slate-200 leading-relaxed">{pasData.solution1}</p>
+                <p className="text-slate-300 leading-relaxed mt-1 font-medium">{pasData.solution2}</p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 space-y-1">
+                <span className="text-emerald-400 font-bold uppercase tracking-wider block">4. الدليل الاجتماعي وبناء الثقة (Social Proof)</span>
+                <p className="text-slate-200 leading-relaxed">{pasData.socialProof}</p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-pink-950/40 border border-pink-500/30 space-y-1">
+                <span className="text-pink-400 font-bold uppercase tracking-wider block">5. الحث على الإجراء الفوري (Urgent Call-To-Action)</span>
+                <p className="text-slate-200 leading-relaxed">{pasData.cta}</p>
               </div>
             </div>
-          ) : (
-            <div className="text-center text-slate-500 py-12">
-              <Video className="w-12 h-12 mx-auto mb-4 opacity-30 text-pink-400" />
-              <p className="text-sm">Configure product image and format on the left to render<br/> an interactive, animated HTML5 canvas template.</p>
-            </div>
-          )}
-        </Card>
-      </div>
+
+            <Button
+              className="w-full bg-pink-600 hover:bg-pink-700 text-white text-xs font-semibold"
+              onClick={handleApplyPASToCanvas}
+            >
+              <Sparkles className="w-3.5 h-3.5 mr-1.5" /> تطبيق هذه الاستراتيجية على شاشة الفيديو الحية
+            </Button>
+          </Card>
+
+          {/* Video Script & Social Post Ad Copy Column */}
+          <div className="col-span-2 space-y-6">
+            {/* Video Script Card */}
+            <Card className="p-6 bg-slate-900 border-slate-800 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="font-semibold text-white flex items-center gap-2">
+                    <Video className="w-4 h-4 text-pink-400" /> سيناريو الفيديو القصير (Video Script Breakdown)
+                  </h3>
+                  <p className="text-xs text-slate-400">مقسم بالثواني لشد الانتباه وضمان أعلى نسبة إكمال ومشاهدة (High Retention Rate).</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleCopyText(pasData.script, 'script')}
+                  className="text-xs border-slate-700 text-slate-300 hover:bg-slate-800"
+                >
+                  {copiedPromptKey === 'script' ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
+                  {copiedPromptKey === 'script' ? 'تم النسخ!' : 'نسخ السيناريو'}
+                </Button>
+              </div>
+
+              <pre className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-xs font-mono whitespace-pre-wrap leading-relaxed max-h-[300px] overflow-y-auto">
+                {pasData.script}
+              </pre>
+            </Card>
+
+            {/* Social Ad Post Copy Card */}
+            <Card className="p-6 bg-slate-900 border-slate-800 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="font-semibold text-white flex items-center gap-2">
+                    <Send className="w-4 h-4 text-indigo-400" /> نص المنشور الإعلاني للترويج (Social Ad Copy)
+                  </h3>
+                  <p className="text-xs text-slate-400">صيغة إعلانية متكاملة للنشر مع الفيديو على إنستغرام وتيك توك وفيسبوك.</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleCopyText(pasData.postAdCopy, 'adCopy')}
+                  className="text-xs border-slate-700 text-slate-300 hover:bg-slate-800"
+                >
+                  {copiedPromptKey === 'adCopy' ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
+                  {copiedPromptKey === 'adCopy' ? 'تم النسخ!' : 'نسخ نص الإعلان'}
+                </Button>
+              </div>
+
+              <pre className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-xs font-mono whitespace-pre-wrap leading-relaxed max-h-[220px] overflow-y-auto">
+                {pasData.postAdCopy}
+              </pre>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {/* SUB-TAB 3: CINEMATIC AI VIDEO PROMPTS (KLING AI / RUNWAY GEN-3 / MIDJOURNEY) */}
+      {activeSubTab === 'prompts' && (
+        <div className="space-y-6">
+          {/* Preset Category Selector */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {Object.entries(cinematicPresets).map(([key, item]) => (
+              <button
+                key={key}
+                onClick={() => setSelectedPromptPreset(key as any)}
+                className={`p-3 rounded-xl border text-right transition-all flex flex-col justify-between ${
+                  selectedPromptPreset === key
+                    ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300 shadow-md'
+                    : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                }`}
+              >
+                <span className="text-xs font-bold block truncate">{item.name}</span>
+                <span className="text-[10px] text-slate-500 mt-1">برومبت 4K فائق الدقة</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Preset Prompt Details */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Image Generation Prompt Card */}
+            <Card className="p-6 bg-slate-900 border-slate-800 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-pink-500/20 text-pink-400 flex items-center justify-center">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-white text-sm">1. برومبت توليد الصورة (Midjourney / Flux)</h4>
+                    <span className="text-[10px] text-slate-400">توليد الصورة الأساسية فائقة الجمالية</span>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleCopyText(cinematicPresets[selectedPromptPreset].imagePrompt, 'imgPrompt')}
+                  className="text-xs border-slate-700 text-slate-300 hover:bg-slate-800"
+                >
+                  {copiedPromptKey === 'imgPrompt' ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
+                  {copiedPromptKey === 'imgPrompt' ? 'تم النسخ!' : 'نسخ'}
+                </Button>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-pink-300 font-mono text-xs leading-relaxed max-h-[220px] overflow-y-auto">
+                {cinematicPresets[selectedPromptPreset].imagePrompt}
+              </div>
+
+              <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950/50 p-2.5 rounded-lg">
+                <span className="font-semibold text-slate-300 block">💡 طريقة الاستخدام:</span>
+                <p>انسخ هذا البرومبت وضعه في Midjourney v6.1 أو Flux Pro للحصول على زجاجة وخلفية سينمائية لا مثيل لها.</p>
+              </div>
+            </Card>
+
+            {/* Video Motion Prompt Card */}
+            <Card className="p-6 bg-slate-900 border-slate-800 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                    <Video className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-white text-sm">2. برومبت تحريك الفيديو (Kling / Runway Gen-3)</h4>
+                    <span className="text-[10px] text-slate-400">تحويل الصورة إلى فيديو إعلاني مبهر</span>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleCopyText(cinematicPresets[selectedPromptPreset].videoPrompt, 'vidPrompt')}
+                  className="text-xs border-slate-700 text-slate-300 hover:bg-slate-800"
+                >
+                  {copiedPromptKey === 'vidPrompt' ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
+                  {copiedPromptKey === 'vidPrompt' ? 'تم النسخ!' : 'نسخ'}
+                </Button>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-emerald-300 font-mono text-xs leading-relaxed max-h-[220px] overflow-y-auto">
+                {cinematicPresets[selectedPromptPreset].videoPrompt}
+              </div>
+
+              <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950/50 p-2.5 rounded-lg">
+                <span className="font-semibold text-slate-300 block">💡 طريقة الاستخدام:</span>
+                <p>ارفع الصورة المولدة إلى Kling AI Pro في وضع (Image-to-Video) والصق هذا الأمر لتحريك الكاميرا بانسيابية وسحر.</p>
+              </div>
+            </Card>
+
+            {/* Director Camera Settings */}
+            <Card className="p-6 bg-slate-900 border-slate-800 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center">
+                    <Sliders className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-white text-sm">3. إعدادات الإخراج السينمائي (Director Specs)</h4>
+                    <span className="text-[10px] text-slate-400">تكوين الإضاءة وزاوية الكاميرا</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-sky-300 font-mono text-xs leading-relaxed">
+                {cinematicPresets[selectedPromptPreset].cameraSettings}
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-800 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">حركة الكاميرا (Camera Motion):</span>
+                  <span className="text-slate-200 font-medium font-mono">Slow 360 Orbit & Push-in</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">الإضاءة والانعكاس (Lighting):</span>
+                  <span className="text-slate-200 font-medium font-mono">Specular Rim & Light Sweep</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">الجودة والتردد (FPS):</span>
+                  <span className="text-emerald-400 font-medium font-mono">60fps 4K Ultra-HD</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">أداة رفع الجودة (Upscaler):</span>
+                  <span className="text-slate-200 font-medium font-mono">Topaz Video AI / Kling Pro</span>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -3403,8 +4353,10 @@ function ReviewerSection({
   const [lang, setLang] = useState(language || 'ar');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [isScriptModalOpen, setIsScriptModalOpen] = useState(false);
 
-  const parseMarkdownParts = (text: string, currentKeyword: string = '', currentNiche: string = '') => {
+  const parseMarkdownParts = useCallback((text: string, currentKeyword: string = '', currentNiche: string = '') => {
     if (!text) return [];
     let imageCounter = 1;
     return text.split(/(\[IMAGE_\d[^\]]*\])/g).map((p: string) => {
@@ -3423,7 +4375,7 @@ function ReviewerSection({
       }
       return { type: 'text' as const, content: p };
     }).filter((p: any) => p.content.trim().length > 0);
-  };
+  }, [productUrl, campaignData?.primaryKeyword, campaignBundle?.primaryKeyword, niche]);
 
   const [articleParts, setArticleParts] = useState<{type: 'text'|'image', content: string, alt?: string, category?: string}[]>(() => {
     if (initialArticle) {
@@ -3455,7 +4407,7 @@ function ReviewerSection({
         }
       }
     });
-  }, [campaignBundle, initialArticle, campaignData?.primaryKeyword, campaignData?.niche, productUrl, niche, articleParts.length]);
+  }, [campaignBundle, initialArticle, campaignData?.primaryKeyword, campaignData?.niche, productUrl, niche, articleParts.length, parseMarkdownParts]);
 
   const handleCopy = () => {
     const text = articleParts.map(p => p.content).join('\n\n');
@@ -3479,39 +4431,67 @@ function ReviewerSection({
       const keywordsList = (targetKeywords && targetKeywords.trim()) ? targetKeywords.trim() : (productUrl || 'Product Review');
       
       if (mode === 'review') {
-        let lengthRule = `Length expectation: ${wordCount}.`;
+        let lengthRule = '';
+        if (wordCount.includes('2500') || wordCount.includes('3000') || wordCount.includes('In-Depth')) {
+          lengthRule = `CRITICAL WORD COUNT DIRECTIVE: THIS MUST BE AN EXHAUSTIVE, MEGA IN-DEPTH GUIDE OF AT LEAST 2500 TO 3000+ WORDS.
+DO NOT SHORTEN OR SUMMARIZE. Write extensive, highly detailed paragraphs under at least 10 to 14 distinct H2 (##) and H3 (###) subheadings.
+You MUST expand each of the following sections with rich hands-on details, technical observations, real-world examples, and deep analysis:
+1. Title & Engaging First-Person Story Hook (Personal backstory, testing environment, initial doubts - 250+ words)
+2. In-Depth Product Overview & Specifications Breakdown (250+ words)
+3. 30-Day Real World Testing & Performance Review (Deep hands-on experience, benchmark tests - 400+ words)
+4. Comprehensive Feature-by-Feature Deep Dive (Design, Usability, Performance, Value - 400+ words)
+5. Exhaustive Pros & Cons List (Detailed analysis of every single pro and limitation - 300+ words)
+6. Markdown Comparison Table & Competitor Analysis (Comparing top 3 alternatives - 300+ words)
+7. Who Should Buy This & Who Should Skip It? (Target audience profiling - 250+ words)
+8. Pricing, Plans & True Value For Money Assessment (200+ words)
+9. Setup, Best Practices & Optimization Tips (Step-by-step walkthrough - 250+ words)
+10. Frequently Asked Questions (FAQ) (At least 6-8 detailed Q&A pairs answering real user search queries - 400+ words)
+11. Final Verdict & Clear Recommendation (Honest summary + affiliate CTA hyperlink - 200+ words)
+WRITE EXTENSIVELY TO FULLY SATISFY THE 2500 - 3000+ WORDS TARGET.`;
+        } else if (wordCount.includes('1200') || wordCount.includes('1500') || wordCount.includes('Standard')) {
+          lengthRule = `CRITICAL WORD COUNT DIRECTIVE: Target length is a comprehensive 1200 to 1500 word blog post across 6 to 8 detailed H2/H3 sections with rich paragraphs, detailed pros/cons, and comparison tables.`;
+        } else {
+          lengthRule = `CRITICAL WORD COUNT DIRECTIVE: Target length is a focused 600 to 800 word review highlighting core features, hands-on testing, pros/cons, and quick buying advice.`;
+        }
         
-        prompt = `You are a professional human blogger writing a high-ranking, authentic first-person blog post in ${languageText} for the "${niche}" niche.
-Subject/Product: ${productUrl}.
-Target SEO Keywords to integrate: ${keywordsList}.
+        prompt = `You are an elite, highly authentic human blogger, SEO strategist, and Conversion Rate Optimization (CRO) expert writing a top-ranking first-person blog review in ${languageText}.
+
+Subject / Target Product: ${productUrl}.
+Target Niche / Category: ${niche}.
+Target SEO Keywords: ${keywordsList}.
 Target Affiliate Link / CTA URL: ${affiliateLinkText}.
 
-STRICT WRITING DIRECTIVES:
+CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING & HUMAN PASSING:
 
-1. FIRST-PERSON STORYTELLING PERSONA (HUMAN TOUCH):
-   - Write the ENTIRE article from a personal "I/My" narrative ("In my experience", "When I tested this on my site...", "After 3 years of using it...", "When I first set this up...", "In my real-world testing...").
-   - Sound like an authentic, experienced practitioner sharing hands-on insights and personal observations.
+1. STRICT DOMAIN GROUNDING & HOMONYM BAN (ZERO NICHE CONFUSION):
+   - Every single word, paragraph, feature breakdown, comparison, and subheading MUST be 100% strictly relevant to the exact domain/nature of the subject (${productUrl}) in the "${niche}" category.
+   - ABSOLUTELY FORBIDDEN FROM INSERTING HOMONYM KEYWORDS FROM UNRELATED INDUSTRIES!
+     * Example: If reviewing "impact.com" (a digital affiliate network/SaaS platform), DO NOT insert hardware tool keywords like impact driver, impact wrench, drill, bits, impact gun, DeWalt, or Milwaukee!
+     * Example: If reviewing physical hardware tools, DO NOT insert software/SaaS affiliate platform terms.
+   - Maintain 100% semantic relevance strictly focused on the real-world function, features, pricing, and pros/cons of ${productUrl}.
 
-2. ABSOLUTE BAN ON AI DETECTOR CLICHÉS & ROBOTIC PHRASES:
-   - STRICTLY FORBIDDEN from using robotic phrases and clichés:
-     - "In conclusion", "To conclude", "In summary", "In this article"
-     - "It is important to note", "It is worth mentioning", "It is crucial to understand"
-     - "In today's digital landscape", "In today's fast-paced world"
-     - "Without further ado", "Let's dive in", "Look no further", "Furthermore", "Delve", "Tapestry"
-   - Vary sentence lengths dramatically (mix short punchy observations with slightly longer descriptive sentences to achieve a natural human reading rhythm).
+2. HUMAN WRITING PERSONA & ABSOLUTE BAN ON AI CLICHÉS & ROBOTIC PATTERNS:
+   - Write from a genuine practitioner's first-person perspective ("In my 6 months using this platform...", "When I first configured tracking...", "What stood out during my testing...").
+   - STRICTLY BAN ALL AI CLICHÉ OPENERS & ROBOTIC TRANSITION PHRASES:
+     - DO NOT USE: "In conclusion", "To conclude", "In summary", "In this article", "It is important to note", "It is worth mentioning", "It is crucial to understand", "In today's digital landscape", "In today's fast-paced world", "Without further ado", "Let's dive in", "Look no further", "Furthermore", "Delve", "Tapestry", "I remember the exact moment", "If you are hunting for...", "is non-negotiable", "Reality Check", "Final Verdict".
+     - Forbidden Arabic clichés: "في ختام هذا المقال", "في هذا المقال", "من الجدير بالذكر", "من المهم الإشارة إلى", "في عصرنا الرقمي اليوم", "علاوة على ذلك", "دعونا نتعمق", "أتذكر اللحظة بالتحديد", "إذا كنت تبحث عن", "أمر لا تفاوض فيه", "القرار النهائي".
+   - DO NOT USE PROGRAMMED ICON CALLOUT BOXES like "> 💡 **Personal Tip**:" or "> ⚠️ **Watch Out**:". Use clean Markdown prose with natural editorial blockquotes if needed (> Note:...).
+   - Include REAL PRACTICAL NUANCES & BALANCED CRITIQUE: Mention realistic friction points (e.g., for SaaS/Impact.com: strict publisher approval requirements, learning curve for tracking parameters, payment threshold rules; for physical products: real weight, noise level, price).
 
-3. CLEAN BLOG MARKDOWN FORMATTING:
+3. STRICT AFFILIATE LINK DENSITY LIMIT (MAX 3 TO 4 LINKS TOTAL):
+   - STRICTLY LIMIT the affiliate hyperlink (${affiliateLinkText}) to EXACTLY 3 TO 4 NATURAL PLACEMENTS across the ENTIRE article:
+     1. One natural text link in the opening introduction narrative.
+     2. One link inside the Markdown summary comparison table.
+     3. One final clear Call-To-Action (CTA) link in the final recommendation.
+   - DO NOT hyper-link every keyword or insert links in every paragraph. High link density causes Google "Thin Affiliate Content" search penalties.
+
+4. CLEAN BLOG MARKDOWN FORMATTING:
    - Main Blog Title MUST start with # (H1) at the very top.
    - Main section headers MUST start with ## (H2).
    - Sub-sections MUST start with ### (H3).
-   - Use bullet points (-) for key features, pros, and cons.
-   - Include a Markdown Comparison Table (e.g. comparing this option against traditional alternatives).
-   - Include callout boxes using blockquotes (e.g., '> 💡 **Personal Tip**: ...' or '> ⚠️ **Watch Out**: ...').
-   - Insert EXACTLY two image placeholders formatted as "[IMAGE_1]" and "[IMAGE_2]" interspersed between major section paragraphs.
-
-4. SEO KEYWORDS & DYNAMIC AFFILIATE LINK INTEGRATION:
-   - Naturally integrate target keywords (${keywordsList}) into H1 title, H2 subheadings, and body paragraphs.
-   - Embed the affiliate URL (${affiliateLinkText}) as Markdown hyperlinks [Anchor Text](${affiliateLinkText}) at least 3 times across early, middle, and final CTA sections.
+   - Use bullet points (-) for key specs, pros, and cons.
+   - Include a crisp Markdown Comparison Table comparing this option against top alternatives in ${niche}.
+   - Insert EXACTLY TWO image placeholders formatted as "[IMAGE_1]" and "[IMAGE_2]" interspersed between major sections.
 
 ${lengthRule}
 `;
@@ -3525,11 +4505,11 @@ ${originalArticle}
 
 CRITICAL REWRITING DIRECTIVES:
 - Rewrite in a first-person "I/My" storytelling narrative ("In my experience", "When I tested this...", "After using this for months...").
-- REMOVE ALL robotic AI clichés ("In conclusion", "In this article", "It is important to note", "In today's digital landscape", "Furthermore", "Delve").
+- REMOVE ALL robotic AI clichés ("In conclusion", "In this article", "It is important to note", "In today's digital landscape", "Furthermore", "Delve", "في ختام هذا المقال", "في هذا المقال", "من الجدير بالذكر").
 - Format with clean Markdown: # for main title (H1), ## for sections (H2), ### for subsections (H3).
-- Include bullet points, a Markdown comparison table, and callout boxes (> 💡 **Pro Tip**: ...).
+- Include bullet points and a Markdown comparison table.
 - Embed target keywords naturally into H1, H2, and body paragraphs.
-- Embed affiliate link (${affiliateLinkText}) using markdown hyperlinks [Anchor Text](${affiliateLinkText}) across early, middle, and end sections.
+- STRICT AFFILIATE LINK LIMIT (EXACTLY 2 TO 4 LINKS TOTAL): Embed affiliate link (${affiliateLinkText}) strictly 2 to 4 times across the entire article in natural spots (1 in intro, 1 inside comparison table, 1 in final CTA). DO NOT put more than 4 links or hyperlink every paragraph to prevent Google spam penalties!
 - Keep image placeholders like [IMAGE_1] and [IMAGE_2].`;
       } else if (mode === 'forum') {
         prompt = `Write a smart, helpful forum/Quora answer in ${languageText} for the "${niche}" niche.
@@ -3697,13 +4677,14 @@ CRITICAL REWRITING DIRECTIVES:
                 <Label>Original Article Text</Label>
                 <Textarea 
                   placeholder="Paste the AI-generated or rough text here to humanize it into first-person narrative..." 
-                  className="mt-1 h-32 text-sm font-mono"
+                  className="mt-1 h-32 text-sm font-mono mb-2"
                   value={originalArticle}
                   onChange={(e) => {
                     setOriginalArticle(e.target.value);
                     setArticleParts(parseMarkdownParts(e.target.value));
                   }}
                 />
+                <WordCountInlineBadge text={originalArticle} isArabic={language === 'ar'} />
               </div>
             </>
           )}
@@ -3744,15 +4725,62 @@ CRITICAL REWRITING DIRECTIVES:
         </Card>
 
         <Card className="p-6 col-span-1 lg:col-span-2 bg-slate-900 border-slate-800 min-h-[600px] flex flex-col">
-          <div className="flex justify-between items-center mb-4 pb-2 border-b border-slate-800">
+          <div className="flex flex-wrap justify-between items-center gap-2 mb-4 pb-2 border-b border-slate-800">
             <h3 className="font-semibold text-slate-100">Generated Content Preview</h3>
             {articleParts.length > 0 && (
-              <Button variant="outline" size="sm" onClick={handleCopy} className="text-xs border-slate-700 hover:bg-slate-800 text-slate-300">
-                {copied ? <Check className="w-3.5 h-3.5 mr-1.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1.5" />}
-                {copied ? "Copied!" : "Copy Output"}
-              </Button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button 
+                  onClick={() => setIsScriptModalOpen(true)}
+                  className="text-xs bg-gradient-to-r from-rose-600 via-purple-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 text-white font-bold shadow-lg shadow-rose-500/20 h-8 px-3 flex items-center gap-1.5"
+                >
+                  <Video className="w-3.5 h-3.5 text-rose-200" />
+                  <span>{language === 'ar' ? 'تحويل المقال إلى سكريبت فيديو 🎬' : 'Convert to Video Script 🎬'}</span>
+                </Button>
+                <Button 
+                  onClick={() => setIsExportModalOpen(true)}
+                  className="text-xs bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold shadow-lg shadow-indigo-500/20 h-8 px-3"
+                >
+                  <Share2 className="w-3.5 h-3.5 mr-1.5" />
+                  <span>{language === 'ar' ? 'تصدير ومزامنة مع CMS' : 'Export & Sync to CMS'}</span>
+                </Button>
+                <Button variant="outline" size="sm" onClick={handleCopy} className="text-xs border-slate-700 hover:bg-slate-800 text-slate-300 h-8 px-3">
+                  {copied ? <Check className="w-3.5 h-3.5 mr-1.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1.5" />}
+                  {copied ? "Copied!" : "Copy Output"}
+                </Button>
+              </div>
             )}
           </div>
+          {articleParts.length > 0 && (
+            <div className="mb-4 space-y-3">
+              <WordCountStatsBar 
+                text={articleParts.map(p => p.content).join('\n\n')} 
+                isArabic={language === 'ar'}
+                targetWordCount={
+                  wordCount.includes('2500') || wordCount.includes('3000') || wordCount.includes('In-Depth')
+                    ? 2800
+                    : wordCount.includes('1200') || wordCount.includes('1500') || wordCount.includes('Standard')
+                    ? 1500
+                    : 700
+                }
+              />
+              <SEOChecklist 
+                text={articleParts.map(p => p.content).join('\n\n')}
+                primaryKeyword={productUrl || campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || ''}
+                targetKeywords={targetKeywords}
+                affiliateUrl={targetUrl}
+                targetWordCount={wordCount}
+                isArabic={language === 'ar'}
+                parts={articleParts}
+                onUpdateArticle={(newRawText) => {
+                  const updatedParts = parseMarkdownParts(newRawText, productUrl || campaignData?.primaryKeyword || 'Product', niche);
+                  setArticleParts(updatedParts);
+                  if (saveCampaignArticle) {
+                    saveCampaignArticle({ rawText: newRawText, parts: updatedParts });
+                  }
+                }}
+              />
+            </div>
+          )}
           <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
             {articleParts.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-slate-500 py-16">
@@ -3840,6 +4868,28 @@ CRITICAL REWRITING DIRECTIVES:
           </div>
         </Card>
       </div>
+
+      <ExportSyncModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        articleText={campaignBundle?.article?.rawText || articleParts.map(p => p.content).join('\n\n')}
+        defaultTitle={productUrl ? `${productUrl} - Comprehensive In-Depth Review` : ''}
+        images={articleParts.filter(p => p.type === 'image').map(p => ({
+          url: p.content,
+          alt: p.alt,
+          category: p.category
+        }))}
+        primaryKeyword={productUrl || campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || 'Product Review'}
+        niche={niche}
+      />
+      <ArticleToScriptModal
+        isOpen={isScriptModalOpen}
+        onClose={() => setIsScriptModalOpen(false)}
+        articleText={campaignBundle?.article?.rawText || articleParts.map(p => p.content).join('\n\n')}
+        primaryKeyword={productUrl || campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || 'Product Review'}
+        niche={niche}
+        affiliateUrl={targetUrl}
+      />
     </div>
   );
 }
@@ -4144,6 +5194,12 @@ function LandingPageBuilderSection({
   );
   const [targetUrl, setTargetUrl] = useState(campaignBundle?.landing?.targetUrl || 'https://amazon.com/dp/B09XYZ?tag=affiliate-20');
   const [template, setTemplate] = useState(campaignBundle?.landing?.template || 'review');
+  const [productImage, setProductImage] = useState<string>(
+    campaignData?.productImage || (campaignBundle as any)?.productImage || 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=800&auto=format&fit=crop&q=80'
+  );
+  const [productLogo, setProductLogo] = useState<string>(
+    (campaignBundle as any)?.productLogo || ''
+  );
 
   // Scraper State
   const [productScrapeUrl, setProductScrapeUrl] = useState('');
@@ -4235,11 +5291,18 @@ function LandingPageBuilderSection({
   const [isGenerating, setIsGenerating] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
+  const handleCountdownChange = (newMode: '15m' | '1h' | '24h' | 'disabled') => {
+    setCountdownMode(newMode);
+    if (newMode !== 'disabled') {
+      const initialSecs = newMode === '15m' ? 15 * 60 : newMode === '1h' ? 60 * 60 : 24 * 60 * 60;
+      setSecondsLeft(initialSecs);
+    }
+  };
+
   // Sync Countdown timer
   useEffect(() => {
     if (countdownMode === 'disabled') return;
     const initialSecs = countdownMode === '15m' ? 15 * 60 : countdownMode === '1h' ? 60 * 60 : 24 * 60 * 60;
-    setSecondsLeft(initialSecs);
 
     const timer = setInterval(() => {
       setSecondsLeft(prev => (prev > 0 ? prev - 1 : initialSecs));
@@ -4305,6 +5368,13 @@ function LandingPageBuilderSection({
       if (res.ok && data.title) {
         setProductName(data.title);
         if (urlToScrape) setTargetUrl(urlToScrape);
+
+        if (data.image) {
+          setProductImage(data.image);
+        }
+        if (data.logo) {
+          setProductLogo(data.logo);
+        }
 
         // Immediate direct binding of authentic product details
         if (data.price || data.discount) {
@@ -4488,6 +5558,15 @@ Return ONLY a valid JSON object with the following keys (no markdown code blocks
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
   <div class="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-10 shadow-2xl space-y-6 relative overflow-hidden">
     
+    ${productLogo ? `
+    <!-- Brand / Store Logo Header -->
+    <div class="flex items-center justify-between border-b border-slate-800/80 pb-3">
+      <img src="${productLogo}" alt="Brand Logo" class="h-7 object-contain max-w-[140px] rounded" />
+      <span class="text-[11px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full font-medium flex items-center gap-1">
+        <span>✓</span> <span>${isArabic ? 'متجر معتمد وموثق' : 'Verified Official Store'}</span>
+      </span>
+    </div>` : ''}
+
     ${countdownMode !== 'disabled' ? `
     <!-- Scarcity Countdown Banner -->
     <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex items-center justify-between text-xs font-semibold text-amber-400">
@@ -4501,13 +5580,42 @@ Return ONLY a valid JSON object with the following keys (no markdown code blocks
       </div>
     </div>` : ''}
 
-    <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-      ${headline}
-    </h1>
-    
-    <p class="text-slate-400 text-sm sm:text-base leading-relaxed">
-      ${subheadline}
-    </p>
+    <!-- Headline & Subheadline -->
+    <div class="space-y-2">
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
+        ${headline}
+      </h1>
+      <p class="text-slate-400 text-sm sm:text-base leading-relaxed">
+        ${subheadline}
+      </p>
+    </div>
+
+    ${productImage ? `
+    <!-- Product Real Hero Visual Media -->
+    <div class="relative w-full rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner group">
+      <img 
+        src="${productImage}" 
+        alt="${productName}" 
+        class="w-full max-h-[360px] object-cover sm:object-contain bg-slate-950/80 rounded-2xl transition-transform duration-500 group-hover:scale-105"
+      />
+      <div class="absolute top-3 right-3 bg-slate-900/90 backdrop-blur-md border border-emerald-500/30 text-emerald-400 text-xs px-3 py-1.5 rounded-full font-bold flex items-center gap-1.5 shadow-lg">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>${isArabic ? 'منتج أصلي 100%' : '100% Authentic Product'}</span>
+      </div>
+      ${discountText ? `
+      <div class="absolute bottom-3 left-3 bg-rose-600/90 backdrop-blur-md text-white text-xs px-3 py-1.5 rounded-xl font-extrabold shadow-lg">
+        ${discountText}
+      </div>` : ''}
+    </div>` : ''}
+
+    <!-- Rating & Social Score -->
+    <div class="flex items-center gap-2 text-xs text-slate-300 py-1 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+      <div class="flex text-amber-400">
+        <span>★</span><span>★</span><span>★</span><span>★</span><span>★</span>
+      </div>
+      <span class="font-bold text-white">4.9 / 5.0</span>
+      <span class="text-slate-400">• (${isArabic ? 'أكثر من 1,480 تقييم موثق من المشترين' : '1,480+ verified buyer reviews'})</span>
+    </div>
 
     <!-- Bullets -->
     <div class="space-y-3 bg-slate-800/60 p-5 rounded-xl border border-slate-700/60">
@@ -4703,6 +5811,35 @@ Return ONLY a valid JSON object with the following keys (no markdown code blocks
             </Select>
           </div>
 
+          {/* Product Media: Authentic Image & Logo */}
+          <div className="border-t border-slate-800 pt-4 space-y-3">
+            <Label className="text-indigo-400 font-semibold text-xs flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-indigo-400" />
+                <span>{isArabic ? 'صورة وشعار المنتج (Product Media)' : 'Product Media & Logo'}</span>
+              </span>
+              <span className="text-[10px] text-emerald-400 font-normal">{productImage ? '✓ Image Loaded' : ''}</span>
+            </Label>
+            <div>
+              <span className="text-[11px] text-slate-400">{isArabic ? 'رابط صورة المنتج الحقيقية (Product Image URL)' : 'Product Image URL'}</span>
+              <Input 
+                value={productImage} 
+                onChange={e => setProductImage(e.target.value)} 
+                placeholder="https://... image url" 
+                className="mt-1 text-xs" 
+              />
+            </div>
+            <div>
+              <span className="text-[11px] text-slate-400">{isArabic ? 'شعار المتجر أو العلامة التجارية (Store / Brand Logo URL)' : 'Store / Brand Logo URL (Optional)'}</span>
+              <Input 
+                value={productLogo} 
+                onChange={e => setProductLogo(e.target.value)} 
+                placeholder="https://... logo url (e.g. AliExpress, Amazon, Brand)" 
+                className="mt-1 text-xs" 
+              />
+            </div>
+          </div>
+
           {/* Scarcity & CRO Triggers Section */}
           <div className="border-t border-slate-800 pt-4 space-y-3">
             <Label className="text-indigo-400 font-semibold text-xs flex items-center gap-1.5">
@@ -4713,7 +5850,7 @@ Return ONLY a valid JSON object with the following keys (no markdown code blocks
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <span className="text-[11px] text-slate-400 block mb-1">Countdown Timer</span>
-                <Select value={countdownMode} onChange={e => setCountdownMode(e.target.value as any)} className="text-xs">
+                <Select value={countdownMode} onChange={e => handleCountdownChange(e.target.value as any)} className="text-xs">
                   <option value="15m">15 Minutes (Flash)</option>
                   <option value="1h">1 Hour (Urgency)</option>
                   <option value="24h">24 Hours (Daily)</option>
@@ -4831,6 +5968,17 @@ Return ONLY a valid JSON object with the following keys (no markdown code blocks
               {/* Bridge Page Content */}
               <div className="space-y-5">
                 
+                {/* 0. Brand / Store Logo Header */}
+                {productLogo && (
+                  <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
+                    <img src={productLogo} alt="Store Logo" className="h-6 object-contain max-w-[120px] rounded" />
+                    <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
+                      <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                      <span>{isArabic ? 'متجر معتمد' : 'Verified Store'}</span>
+                    </span>
+                  </div>
+                )}
+
                 {/* 1. Countdown Scarcity Header */}
                 {countdownMode !== 'disabled' && (
                   <div className="bg-gradient-to-r from-amber-500/15 via-pink-500/10 to-amber-500/15 border border-amber-500/30 rounded-xl p-2.5 flex items-center justify-between text-xs font-semibold text-amber-300">
@@ -4853,6 +6001,26 @@ Return ONLY a valid JSON object with the following keys (no markdown code blocks
                 <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
                   {subheadline}
                 </p>
+
+                {/* 2.5 Real Product Visual Hero Image */}
+                {productImage && (
+                  <div className="relative w-full rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 shadow-md group">
+                    <img 
+                      src={productImage} 
+                      alt={productName} 
+                      className={`w-full ${viewMode === 'mobile' ? 'max-h-48' : 'max-h-64'} object-cover bg-slate-950/60 rounded-2xl transition-transform duration-500 group-hover:scale-105`} 
+                    />
+                    <div className="absolute top-2.5 right-2.5 bg-slate-900/90 backdrop-blur-md border border-emerald-500/40 text-emerald-400 text-[11px] px-2.5 py-1 rounded-full font-bold flex items-center gap-1 shadow-md">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                      <span>{isArabic ? 'منتج أصلي 100%' : '100% Authentic'}</span>
+                    </div>
+                    {discountText && (
+                      <div className="absolute bottom-2.5 left-2.5 bg-rose-600/90 backdrop-blur-md text-white text-[11px] px-2.5 py-1 rounded-lg font-bold shadow-md">
+                        {discountText}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Rating score */}
                 <div className="flex items-center gap-2 text-xs text-slate-300 py-1">
@@ -5240,6 +6408,65 @@ function SettingsSection() {
             />
           </div>
         </div>
+
+        <div>
+          <div className="flex items-center gap-2 mb-4 border-b border-slate-800 pb-2">
+            <h3 className="text-lg font-semibold text-slate-200">5. Connected CMS & E-Commerce Stores (Direct Export & Sync)</h3>
+            <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-2.5 py-0.5 rounded-full font-mono border border-indigo-500/30">
+              Live Auto-Sync
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <ApiSettingCard 
+              title="WordPress (REST API Sync)" 
+              fields={[
+                { name: 'wpUrl', label: 'WordPress Site URL (e.g. https://myblog.com)' },
+                { name: 'wpUsername', label: 'WordPress Username / Admin' },
+                { name: 'wpAppPassword', label: 'Application Password', type: 'password' }
+              ]} 
+              onTest={async () => {
+                const res = await fetch('/api/export-cms', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'test',
+                    platform: 'wordpress',
+                    keys: apiKeys
+                  })
+                });
+                const data = await res.json();
+                return res.ok && data.success;
+              }}
+            />
+            <ApiSettingCard 
+              title="Shopify Blog (Admin API)" 
+              fields={[
+                { name: 'shopifyStoreUrl', label: 'Store Domain (e.g. store.myshopify.com)' },
+                { name: 'shopifyAdminToken', label: 'Admin Access Token (shpat_...)', type: 'password' },
+                { name: 'shopifyBlogId', label: 'Blog ID (Optional: leave blank for default)' }
+              ]} 
+              onTest={async () => {
+                const res = await fetch('/api/export-cms', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'test',
+                    platform: 'shopify',
+                    keys: apiKeys
+                  })
+                });
+                const data = await res.json();
+                return res.ok && data.success;
+              }}
+            />
+            <ApiSettingCard 
+              title="Custom Webhook / Zapier / Make" 
+              fields={[
+                { name: 'customWebhookUrl', label: 'Webhook Endpoint URL' }
+              ]} 
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -5381,10 +6608,16 @@ function Dashboard() {
 
         <div className="flex-1 overflow-y-auto p-6 md:p-8 bg-[#0F172A]">
           <div className="max-w-6xl mx-auto h-full">
-            {activeTab === 'analytics' && <AnalyticsSection />}
-            {activeTab === 'scraper' && <ScraperSection onSelectOffer={(offer) => { setSelectedOffer(offer); setCampaignModal(true); }} />}
-            {activeTab === 'keywords' && <KeywordsSection onLaunchCampaign={handleLaunchCampaignFromKeywords} />}
-            {activeTab === 'reviewer' && (
+            <div className={activeTab === 'analytics' ? 'block' : 'hidden'}>
+              <AnalyticsSection />
+            </div>
+            <div className={activeTab === 'scraper' ? 'block' : 'hidden'}>
+              <ScraperSection onSelectOffer={(offer) => { setSelectedOffer(offer); setCampaignModal(true); }} />
+            </div>
+            <div className={activeTab === 'keywords' ? 'block' : 'hidden'}>
+              <KeywordsSection onLaunchCampaign={handleLaunchCampaignFromKeywords} />
+            </div>
+            <div className={activeTab === 'reviewer' ? 'block' : 'hidden'}>
               <ReviewerSection 
                 key={activeCampaignData?.primaryKeyword || activeReviewerArticle ? `${activeCampaignData?.primaryKeyword}-${activeReviewerArticle.length}` : 'default-reviewer'}
                 campaignData={activeCampaignData}
@@ -5394,33 +6627,43 @@ function Dashboard() {
                   setActiveReviewerArticle('');
                 }}
               />
-            )}
-            {activeTab === 'seoaudit' && <SEOAuditSection />}
-            {activeTab === 'content' && (
+            </div>
+            <div className={activeTab === 'seoaudit' ? 'block' : 'hidden'}>
+              <SEOAuditSection />
+            </div>
+            <div className={activeTab === 'content' ? 'block' : 'hidden'}>
               <AIContentSection 
                 key={activeCampaignData?.primaryKeyword || 'default'} 
                 campaignData={activeCampaignData} 
                 onClearCampaign={() => setActiveCampaignData(null)} 
               />
-            )}
-            {activeTab === 'storycreator' && (
+            </div>
+            <div className={activeTab === 'storycreator' ? 'block' : 'hidden'}>
               <StoryCreatorSection 
                 key={activeCampaignData?.primaryKeyword || 'default'} 
                 campaignData={activeCampaignData} 
                 onClearCampaign={() => setActiveCampaignData(null)} 
               />
-            )}
-            {activeTab === 'publisher' && <PublisherSection />}
-            {activeTab === 'autodm' && <AutoDMSection />}
-            {activeTab === 'landing' && (
+            </div>
+            <div className={activeTab === 'publisher' ? 'block' : 'hidden'}>
+              <PublisherSection />
+            </div>
+            <div className={activeTab === 'autodm' ? 'block' : 'hidden'}>
+              <AutoDMSection />
+            </div>
+            <div className={activeTab === 'landing' ? 'block' : 'hidden'}>
               <LandingPageBuilderSection 
                 key={activeCampaignData?.primaryKeyword || 'default'} 
                 campaignData={activeCampaignData} 
                 onClearCampaign={() => setActiveCampaignData(null)} 
               />
-            )}
-            {activeTab === 'smartlinks' && <SmartLinksSection />}
-            {activeTab === 'settings' && <SettingsSection />}
+            </div>
+            <div className={activeTab === 'smartlinks' ? 'block' : 'hidden'}>
+              <SmartLinksSection />
+            </div>
+            <div className={activeTab === 'settings' ? 'block' : 'hidden'}>
+              <SettingsSection />
+            </div>
           </div>
         </div>
 
@@ -5489,7 +6732,25 @@ function Dashboard() {
               </div>
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
                 <Button variant="ghost" onClick={() => setCampaignModal(false)}>Cancel</Button>
-                <Button className="bg-indigo-600 hover:bg-indigo-700 text-white" onClick={() => setCampaignModal(false)}>Launch Campaign Workspace</Button>
+                <Button 
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-md shadow-indigo-600/20" 
+                  onClick={() => {
+                    if (selectedOffer) {
+                      const newCamp: CampaignData = {
+                        primaryKeyword: selectedOffer.title,
+                        niche: 'E-Commerce & Tech',
+                        supportingKeywords: ['Best Price', 'Official Store', 'Verified Review', 'Discount Deal'],
+                        productImage: selectedOffer.image,
+                        targetUrl: selectedOffer.link
+                      };
+                      setActiveCampaignData(newCamp);
+                      setActiveTab('landing');
+                    }
+                    setCampaignModal(false);
+                  }}
+                >
+                  Launch Campaign Workspace
+                </Button>
               </div>
             </Card>
           </div>

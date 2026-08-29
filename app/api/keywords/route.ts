@@ -252,12 +252,25 @@ export async function POST(req: NextRequest) {
 
     // Convert Set to Array and format
     let rawList = Array.from(suggestionsSet);
+
+    // Smart Domain Homonym Filter (e.g. if searching impact.com SaaS platform, filter out hardware tools like impact driver, wrench, drill)
+    const lowerNiche = cleanNiche.toLowerCase();
+    const isDomainOrSaaS = lowerNiche.includes('.com') || lowerNiche.includes('.io') || lowerNiche.includes('.net') || lowerNiche.includes('impact.com') || lowerNiche.includes('saas') || lowerNiche.includes('affiliate');
+    
+    if (isDomainOrSaaS) {
+      const hardwareToolTerms = ['driver', 'wrench', 'drill', 'bits', 'socket', 'dewalt', 'milwaukee', 'makita', 'ryobi', 'craftsman', 'impact gun', 'pneumatic'];
+      rawList = rawList.filter(kw => {
+        const lowerKw = kw.toLowerCase();
+        return !hardwareToolTerms.some(term => lowerKw.includes(term));
+      });
+    }
+
     if (rawList.length === 0) {
       rawList = [
         cleanNiche,
-        `best ${cleanNiche} 2026`,
-        `${cleanNiche} review`,
+        `${cleanNiche} review 2026`,
         `how to use ${cleanNiche}`,
+        `${cleanNiche} affiliate program`,
         `${cleanNiche} vs alternatives`,
         `${cleanNiche} tutorial for beginners`
       ];
