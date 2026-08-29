@@ -124,8 +124,9 @@ ${cleanArticleText}`;
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt: promptText,
-          systemInstruction: 'You are a master video producer and video SEO expert that turns articles into viral, high-ranking video scripts.',
+          systemInstruction: isArabic ? 'You are a master video producer writing in fluent Arabic.' : 'You are a master video producer writing in fluent English.',
           temperature: 0.7,
+          language: isArabic ? 'ar' : 'en'
         }),
       });
 

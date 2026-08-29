@@ -277,16 +277,30 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<any | null>(null);
-  const [language, setLanguageState] = useState<Language>('en');
-  const [apiKeys, setApiKeysState] = useState<Record<string, string>>(() => {
-    if (typeof window === 'undefined') return {};
+  const [language, setLanguageState] = useState<Language>('ar');
+  const [apiKeys, setApiKeysState] = useState<Record<string, string>>({});
+  const [campaignBundle, setCampaignBundleState] = useState<CampaignAssetBundle | null>(null);
+
+  useEffect(() => {
     try {
-      const saved = localStorage.getItem('affili_api_keys');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
+      const savedLang = localStorage.getItem('affili_language');
+      if (savedLang === 'en' || savedLang === 'ar') {
+        setLanguageState(savedLang as Language);
+        document.documentElement.dir = savedLang === 'ar' ? 'rtl' : 'ltr';
+        document.documentElement.lang = savedLang;
+      }
+      const savedKeys = localStorage.getItem('affili_api_keys');
+      if (savedKeys) {
+        setApiKeysState(JSON.parse(savedKeys));
+      }
+      const savedBundle = localStorage.getItem('affili_campaign_bundle');
+      if (savedBundle) {
+        setCampaignBundleState(JSON.parse(savedBundle));
+      }
+    } catch (e) {
+      console.warn('Could not load stored state on mount', e);
     }
-  });
+  }, []);
 
   const setApiKeys = (keys: Record<string, string>) => {
     setApiKeysState(keys);
@@ -300,16 +314,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const updateApiKey = (name: string, value: string) => {
     setApiKeys({ ...apiKeys, [name]: value });
   };
-
-  const [campaignBundle, setCampaignBundleState] = useState<CampaignAssetBundle | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const saved = localStorage.getItem('affili_campaign_bundle');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
 
   const setCampaignBundle = (bundle: CampaignAssetBundle | null) => {
     setCampaignBundleState(bundle);
@@ -450,6 +454,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
+    try {
+      localStorage.setItem('affili_language', lang);
+    } catch (e) {
+      console.warn('Could not save language to storage', e);
+    }
     if (typeof document !== 'undefined') {
       document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
       document.documentElement.lang = lang;

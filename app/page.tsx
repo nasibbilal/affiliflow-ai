@@ -49,38 +49,35 @@ function parseMarkdownParts(
 
 function ScraperSection({ onSelectOffer }: { onSelectOffer: (offer: any) => void }) {
   const { apiKeys } = useApp();
-  const [platform, setPlatform] = useState(() => {
-    if (typeof window === 'undefined') return 'aliexpress';
-    return sessionStorage.getItem('affili_scraper_platform') || 'aliexpress';
-  });
+  const [platform, setPlatform] = useState('aliexpress');
   const [timeframe, setTimeframe] = useState('7');
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState('');
-  const [results, setResults] = useState<any[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const saved = sessionStorage.getItem('affili_scraper_results');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [query, setQuery] = useState(() => {
-    if (typeof window === 'undefined') return '';
-    return sessionStorage.getItem('affili_scraper_query') || '';
-  });
-  const [searchSource, setSearchSource] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    return sessionStorage.getItem('affili_scraper_source') || '';
-  });
-  const [searchMessage, setSearchMessage] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    return sessionStorage.getItem('affili_scraper_message') || '';
-  });
+  const [results, setResults] = useState<any[]>([]);
+  const [query, setQuery] = useState('');
+  const [searchSource, setSearchSource] = useState<string>('');
+  const [searchMessage, setSearchMessage] = useState<string>('');
   const [sortBy, setSortBy] = useState<string>('VOLUME_DESC');
   const [onlyBestSellers, setOnlyBestSellers] = useState<boolean>(true);
   const [highCommission, setHighCommission] = useState<boolean>(true);
   const [topRatedOnly, setTopRatedOnly] = useState<boolean>(false);
+
+  useEffect(() => {
+    try {
+      const p = sessionStorage.getItem('affili_scraper_platform');
+      if (p) setPlatform(p);
+      const r = sessionStorage.getItem('affili_scraper_results');
+      if (r) setResults(JSON.parse(r));
+      const q = sessionStorage.getItem('affili_scraper_query');
+      if (q) setQuery(q);
+      const s = sessionStorage.getItem('affili_scraper_source');
+      if (s) setSearchSource(s);
+      const m = sessionStorage.getItem('affili_scraper_message');
+      if (m) setSearchMessage(m);
+    } catch (e) {
+      console.warn('Failed to load scraper state from sessionStorage', e);
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1334,31 +1331,30 @@ function KeywordsSection({
   onLaunchCampaign?: (data: CampaignData) => void;
 }) {
   const { apiKeys } = useApp();
-  const [niche, setNiche] = useState(() => {
-    if (typeof window === 'undefined') return '';
-    return sessionStorage.getItem('affili_keywords_niche') || '';
-  });
+  const [niche, setNiche] = useState('');
   const [platform, setPlatform] = useState('YouTube');
   const [loading, setLoading] = useState(false);
-  const [results, setResults] = useState<any[]>(() => {
-    const defaultKw = [
-      { title: 'wireless earbuds with anc 2026', volume: '68,400 / mo', vol: 'Very High (68,400)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Commercial Investigation', cpc: '$2.15' },
-      { title: 'best budget bluetooth earbuds under 50', volume: '42,100 / mo', vol: 'High (42,100)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Transactional (Buyer Intent)', cpc: '$2.80' },
-      { title: 'anker soundcore p20i full review', volume: '18,500 / mo', vol: 'High (18,500)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Commercial Investigation', cpc: '$1.95' },
-      { title: 'how to fix wireless earbuds pairing problem', volume: '14,200 / mo', vol: 'Medium (14,200)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Tutorial & Guide', cpc: '$1.20' }
-    ];
-    if (typeof window === 'undefined') return defaultKw;
-    try {
-      const saved = sessionStorage.getItem('affili_keywords_results');
-      return saved ? JSON.parse(saved) : defaultKw;
-    } catch {
-      return defaultKw;
-    }
-  });
+  const [results, setResults] = useState<any[]>([
+    { title: 'wireless earbuds with anc 2026', volume: '68,400 / mo', vol: 'Very High (68,400)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Commercial Investigation', cpc: '$2.15' },
+    { title: 'best budget bluetooth earbuds under 50', volume: '42,100 / mo', vol: 'High (42,100)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Transactional (Buyer Intent)', cpc: '$2.80' },
+    { title: 'anker soundcore p20i full review', volume: '18,500 / mo', vol: 'High (18,500)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Commercial Investigation', cpc: '$1.95' },
+    { title: 'how to fix wireless earbuds pairing problem', volume: '14,200 / mo', vol: 'Medium (14,200)', comp: 'Low (Easy to Rank)', compColor: 'text-emerald-400', intent: 'Tutorial & Guide', cpc: '$1.20' }
+  ]);
   const [selectedKeywords, setSelectedKeywords] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
+
+  useEffect(() => {
+    try {
+      const n = sessionStorage.getItem('affili_keywords_niche');
+      if (n) setNiche(n);
+      const r = sessionStorage.getItem('affili_keywords_results');
+      if (r) setResults(JSON.parse(r));
+    } catch (e) {
+      console.warn('Failed to load keywords state from sessionStorage', e);
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && results && results.length > 0) {
@@ -3510,7 +3506,7 @@ function StoryCreatorSection({
   campaignData?: CampaignData | null;
   onClearCampaign?: () => void;
 }) {
-  const { campaignBundle, saveCampaignVideo, apiKeys } = useApp();
+  const { campaignBundle, saveCampaignVideo, apiKeys, language } = useApp();
   const [activeSubTab, setActiveSubTab] = useState<'canvas' | 'pas' | 'prompts'>('canvas');
   const [loading, setLoading] = useState(false);
   const [isScraping, setIsScraping] = useState(false);
@@ -3522,25 +3518,31 @@ function StoryCreatorSection({
   const [scrapeSource, setScrapeSource] = useState<string>('');
   const [created, setCreated] = useState(true);
 
+  const isArabic = language === 'ar';
+
   // Problem-Solution Hook & Overlay Badges
   const [hookText, setHookText] = useState(() => {
     if (campaignBundle?.video?.hook) return campaignBundle.video.hook;
     if (campaignBundle?.video?.title) return campaignBundle.video.title;
-    if (campaignData) return `هل تعاني من مشكلة مع ${campaignData.primaryKeyword}؟ هذا هو الحل الجذري! 😱`;
-    return 'هل تعاني من ضعف ثبات العطور وبهتان الرائحة؟ 😫';
+    if (campaignData) return isArabic 
+      ? `هل تعاني من مشكلة مع ${campaignData.primaryKeyword}؟ هذا هو الحل الجذري! 😱`
+      : `Struggling with ${campaignData.primaryKeyword}? Here is the ultimate solution! 😱`;
+    return isArabic 
+      ? 'هل تعاني من ضعف ثبات العطور وبهتان الرائحة؟ 😫'
+      : 'Tired of poor product quality and high prices? 😫';
   });
   const [showProblemHook, setShowProblemHook] = useState(true);
 
-  const [solutionLeft, setSolutionLeft] = useState('💧 ثبات معتق يدوم أكثر من 24 ساعة');
+  const [solutionLeft, setSolutionLeft] = useState(() => isArabic ? '💧 ثبات معتق يدوم أكثر من 24 ساعة' : '💧 Premium 24+ Hour Long-Lasting Quality');
   const [showSolutionLeft, setShowSolutionLeft] = useState(true);
 
-  const [solutionRight, setSolutionRight] = useState('🌿 خلاصة طبيعية نقية 100% بدون كحول');
+  const [solutionRight, setSolutionRight] = useState(() => isArabic ? '🌿 خلاصة طبيعية نقية 100% بدون كحول' : '🌿 100% Pure & Authentic Formula');
   const [showSolutionRight, setShowSolutionRight] = useState(true);
 
-  const [socialProofText, setSocialProofText] = useState('⭐⭐⭐⭐⭐ 4.9/5 | أكثر من 1,450 عميل راضٍ وموثق');
+  const [socialProofText, setSocialProofText] = useState(() => isArabic ? '⭐⭐⭐⭐⭐ 4.9/5 | أكثر من 1,450 عميل راضٍ وموثق' : '⭐⭐⭐⭐⭐ 4.9/5 | Over 1,450+ Verified Satisfied Buyers');
   const [showSocialProof, setShowSocialProof] = useState(true);
 
-  const [ctaText, setCtaText] = useState('اطلب الآن بخصم 40% من الرابط في البايو ✨');
+  const [ctaText, setCtaText] = useState(() => isArabic ? 'اطلب الآن بخصم 40% من الرابط في البايو ✨' : 'Order now with 40% OFF via the link in bio ✨');
   const [showCta, setShowCta] = useState(true);
 
   const [format, setFormat] = useState(() => campaignBundle?.video?.format || 'TikTok/Reel (9:16)');
@@ -3566,7 +3568,7 @@ function StoryCreatorSection({
     cta: string;
     script: string;
     postAdCopy: string;
-  }>({
+  }>(() => isArabic ? {
     problem: 'المشكلة الشائعة: 85% من الناس يعانون من تلاشي رائحة العطر بعد ساعات قليلة أو تسببه في حساسية بالجلد.',
     agitation: 'التفاقم: إهدار مبالغ طائلة على زجاجات تجارية لا تدوم، والشعور بالإحراج في المناسبات الهامة.',
     solution1: 'الحل الأول: تركيبة مركزة من دهن العود المعتق وثبات فائق يدوم 24 ساعة برشة واحدة فقط.',
@@ -3600,6 +3602,40 @@ function StoryCreatorSection({
 🔥 خصم حصري 40% لأول 50 طلب اليوم فقط!
 👇 اطلب الآن عبر الرابط في البايو واستمتع بفخامة لا تُنسى
 #عطور #عود_فاخر #ثبات_وعطر #عناية #عروض_حصرية`
+  } : {
+    problem: 'Common Pain Point: 85% of buyers struggle with poor quality products that break or fade after just a few uses.',
+    agitation: 'Agitation: Wasting hundreds of dollars on cheap commercial alternatives and feeling frustrated with poor value.',
+    solution1: 'Primary Solution: Ultra-durable build quality and high performance that lasts 24+ hours on a single charge.',
+    solution2: 'Unique Feature: 100% premium quality tested ingredients/materials, completely safe and certified.',
+    socialProof: '⭐⭐⭐⭐⭐ Rated 4.9/5 based on 1,450+ verified reviews: "Best purchase I made this year, amazing quality!"',
+    cta: 'Claim your unit today with FREE Shipping and 40% OFF limited-time discount via the link in bio.',
+    script: `[0:00 - 0:05] Problem Hook:
+"Tired of products that stop working after a week and waste your hard-earned money? 😫"
+
+[0:05 - 0:18] Agitation:
+"Most budget options on the market use low-grade materials that break down right when you need them most."
+
+[0:18 - 0:38] Solution & Key Features:
+"Here is the game-changer! Premium-grade construction, proven performance, and rock-solid durability tested by real users."
+
+[0:38 - 0:48] Social Proof & Guarantee:
+"Over 1,400 5-star reviews plus a 100% money-back guarantee if you are not totally impressed!"
+
+[0:48 - 0:60] Urgent CTA:
+"Stock is extremely limited! Tap the link in bio and order now with 40% OFF before the deal expires 🚀"`,
+    postAdCopy: `Struggling to find real quality without overpaying? 😫💔
+
+The biggest frustration for smart shoppers is overpaying for products that don't last!
+
+The ultimate solution is here:
+✨ Premium durability engineered for maximum performance
+🌿 100% authentic, verified materials and build quality
+🛡️ 100% Satisfaction Money-Back Guarantee & fast delivery
+⭐ Rated 4.9/5 by over 1,450+ verified happy buyers
+
+🔥 Exclusive 40% OFF discount for the first 50 orders today only!
+👇 Order now via the link in bio and grab your deal before it's gone
+#TechDeals #ProductReview #ExclusiveOffer #BestDeals #Unboxing`
   });
 
   // Cinematic Prompts Presets
@@ -3672,7 +3708,7 @@ function StoryCreatorSection({
       if (res.ok && data.image) {
         setScrapedImage(data.image);
         if (data.title) {
-          setHookText(`هل تعاني من مشكلة مع ${data.title}؟ الحل الفوري هنا! 😱`);
+          setHookText(language === 'ar' ? `هل تعاني من مشكلة مع ${data.title}؟ الحل الفوري هنا! 😱` : `Struggling with ${data.title}? Here is the instant solution! 😱`);
         }
         setScrapeSource(data.source === 'html_og_metadata' ? 'OG Metadata ✓' : data.source === 'ai_product_scraper' ? 'AI Scraper ✓' : 'Direct Photo ✓');
       }
@@ -3686,10 +3722,12 @@ function StoryCreatorSection({
   // AI-Powered PAS Generator (Problem, Agitation, Solution, Trust Badges, Video Script & Ad Copy)
   const handleGeneratePASStrategy = async () => {
     setIsGeneratingPAS(true);
-    const targetProduct = campaignData?.primaryKeyword || productUrl || 'المنتج المميز';
+    const isArabic = language === 'ar';
+    const targetProduct = campaignData?.primaryKeyword || productUrl || (isArabic ? 'المنتج المميز' : 'Featured Product');
     
     try {
-      const prompt = `أنت خبير تسويق رقمي وصانع إعلانات فيروسية (Viral Ads Strategist) محترف في علم نفس المشتري وصيغ (PAS: Problem-Agitate-Solve) و (AIDA).
+      const prompt = isArabic 
+        ? `أنت خبير تسويق رقمي وصانع إعلانات فيروسية (Viral Ads Strategist) محترف في علم نفس المشتري وصيغ (PAS: Problem-Agitate-Solve) و (AIDA).
 المنتج المستهدف: "${targetProduct}".
 
 المطلوب:
@@ -3711,6 +3749,29 @@ function StoryCreatorSection({
   "cta": "...",
   "script": "...",
   "postAdCopy": "..."
+}`
+        : `You are an elite Viral Ads Strategist & CRO Copywriter expert in PAS (Problem-Agitate-Solve) and AIDA frameworks.
+Target Product/Niche: "${targetProduct}".
+
+Generate:
+1. Scroll-stopping Problem Hook addressing pain point directly.
+2. Immediate Solution highlight (Solution 1).
+3. Unique feature/guarantee (Solution 2).
+4. Verified Social Proof badge quote.
+5. High-urgency CTA with discount offer.
+6. Timestamped 60s Video Script across 4 scenes.
+7. Engaging Social Media Post Ad Copy with emojis and hashtags.
+
+Return ONLY pure valid JSON in native ENGLISH:
+{
+  "problem": "...",
+  "agitation": "...",
+  "solution1": "...",
+  "solution2": "...",
+  "socialProof": "...",
+  "cta": "...",
+  "script": "...",
+  "postAdCopy": "..."
 }`;
 
       const res = await fetch('/api/generate', {
@@ -3719,8 +3780,8 @@ function StoryCreatorSection({
         body: JSON.stringify({
           prompt,
           apiKey: apiKeys?.geminiKey || apiKeys?.gemini,
-          systemInstruction: 'You are an Elite Video Marketing Director & Conversion Copywriter. Return pure valid JSON only.',
-          language: 'ar'
+          systemInstruction: isArabic ? 'You are an Elite Video Marketing Director & Conversion Copywriter writing in Arabic. Return pure valid JSON only.' : 'You are an Elite Video Marketing Director & Conversion Copywriter writing in English. Return pure valid JSON only.',
+          language
         })
       });
 
@@ -4351,6 +4412,10 @@ function ReviewerSection({
   const [niche, setNiche] = useState(campaignData?.niche || campaignBundle?.niche || 'Technology & Gadgets');
   const [wordCount, setWordCount] = useState('Standard (~1200 - 1500 words)');
   const [lang, setLang] = useState(language || 'ar');
+
+  useEffect(() => {
+    if (language) setLang(language);
+  }, [language]);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -6818,8 +6883,9 @@ function LanguageToggle() {
 }
 
 function LandingPage() {
-  const { login, t } = useApp();
+  const { login, t, language } = useApp();
   const [showAuth, setShowAuth] = useState(false);
+  const isArabic = language === 'ar';
 
   return (
     <div className="min-h-screen bg-[#0F172A] text-slate-200 flex flex-col">
@@ -6831,7 +6897,7 @@ function LandingPage() {
         <nav className="hidden md:flex items-center gap-8 text-sm font-medium">
           <a href="#features" className="text-slate-400 hover:text-slate-200 transition-colors">{t('nav.features')}</a>
           <a href="#pricing" className="text-slate-400 hover:text-slate-200 transition-colors">{t('nav.pricing')}</a>
-          <a href="#demo" className="text-slate-400 hover:text-slate-200 transition-colors">Live Demo</a>
+          <a href="#demo" className="text-slate-400 hover:text-slate-200 transition-colors">{isArabic ? 'العرض المباشر' : 'Live Demo'}</a>
         </nav>
         <div className="flex items-center gap-4">
           <div className="hidden md:flex items-center bg-slate-800 rounded-full px-4 py-1.5 border border-slate-700">
@@ -6849,7 +6915,7 @@ function LandingPage() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
             </span>
-            AdSense Approved Platform Architecture
+            {isArabic ? 'معمارية منصة متوافقة ومجازة لـ AdSense' : 'AdSense Approved Platform Architecture'}
           </div>
           <h1 className="text-5xl md:text-7xl font-bold tracking-tighter text-balance">
             {t('hero.title')}
@@ -6859,10 +6925,10 @@ function LandingPage() {
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
             <Button size="lg" className="h-12 px-8 text-base w-full sm:w-auto" onClick={() => setShowAuth(true)}>
-              {t('hero.cta')} <ChevronRight className="ml-2 w-4 h-4" />
+              {t('hero.cta')} <ChevronRight className="ml-2 w-4 h-4 rtl:rotate-180" />
             </Button>
             <Button size="lg" variant="outline" className="h-12 px-8 text-base w-full sm:w-auto">
-              View Case Studies
+              {isArabic ? 'استعراض دراسات الحالة' : 'View Case Studies'}
             </Button>
           </div>
         </div>
@@ -6881,42 +6947,44 @@ function LandingPage() {
       <footer className="bg-[#1E293B] py-12 px-6 border-t border-slate-800 mt-auto">
         <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 mb-8 text-sm">
           <div>
-            <h4 className="font-semibold mb-4">Product</h4>
+            <h4 className="font-semibold mb-4 text-slate-100">{isArabic ? 'المنتج' : 'Product'}</h4>
             <ul className="space-y-2 text-slate-400">
-              <li>Scraper Tool</li>
-              <li>AI Copy Generator</li>
-              <li>Landing Pages</li>
+              <li>{isArabic ? 'أداة الفحص والتحليل' : 'Scraper Tool'}</li>
+              <li>{isArabic ? 'مولد المحتوى الذكي' : 'AI Copy Generator'}</li>
+              <li>{isArabic ? 'صفحات الهبوط' : 'Landing Pages'}</li>
             </ul>
           </div>
           <div>
-            <h4 className="font-semibold mb-4">Resources</h4>
+            <h4 className="font-semibold mb-4 text-slate-100">{isArabic ? 'المصادر' : 'Resources'}</h4>
             <ul className="space-y-2 text-slate-400">
-              <li>Affiliate Blog</li>
-              <li>SEO Guides</li>
-              <li>Case Studies</li>
+              <li>{isArabic ? 'مدونة التسويق' : 'Affiliate Blog'}</li>
+              <li>{isArabic ? 'أدلة السيو (SEO)' : 'SEO Guides'}</li>
+              <li>{isArabic ? 'دراسات الحالة' : 'Case Studies'}</li>
             </ul>
           </div>
           <div>
-            <h4 className="font-semibold mb-4">Legal</h4>
+            <h4 className="font-semibold mb-4 text-slate-100">{isArabic ? 'القانونية' : 'Legal'}</h4>
             <ul className="space-y-2 text-slate-400">
-              <li>Privacy Policy</li>
-              <li>Terms of Service</li>
-              <li>Affiliate Disclosure</li>
+              <li>{isArabic ? 'سياسة الخصوصية' : 'Privacy Policy'}</li>
+              <li>{isArabic ? 'شروط الخدمة' : 'Terms of Service'}</li>
+              <li>{isArabic ? 'إخلاء مسؤولية التسويق' : 'Affiliate Disclosure'}</li>
             </ul>
           </div>
           <div>
-            <h4 className="font-semibold mb-4">Company</h4>
+            <h4 className="font-semibold mb-4 text-slate-100">{isArabic ? 'الشركة' : 'Company'}</h4>
             <ul className="space-y-2 text-slate-400">
-              <li>About Us</li>
-              <li>Contact</li>
-              <li>Careers</li>
+              <li>{isArabic ? 'من نحن' : 'About Us'}</li>
+              <li>{isArabic ? 'اتصل بنا' : 'Contact'}</li>
+              <li>{isArabic ? 'الوظائف' : 'Careers'}</li>
             </ul>
           </div>
         </div>
         <div className="max-w-6xl mx-auto pt-8 border-t border-slate-800 flex flex-col md:flex-row justify-between items-center text-xs text-slate-500">
-          <p>© 2026 AffiliFlow AI SaaS. All rights reserved.</p>
+          <p>{isArabic ? '© 2026 منصة AffiliFlow AI. جميع الحقوق محفوظة.' : '© 2026 AffiliFlow AI SaaS. All rights reserved.'}</p>
           <p className="mt-2 md:mt-0 max-w-xl text-center md:text-right">
-            Affiliate Disclosure: We may earn commissions from partner links on this site. We comply with FTC and AdSense guidelines.
+            {isArabic 
+              ? 'إفصاح التسويق: قد نحصل على عمولات من الروابط التابعة في هذا الموقع. نحن نلتزم بإرشادات FTC و AdSense.' 
+              : 'Affiliate Disclosure: We may earn commissions from partner links on this site. We comply with FTC and AdSense guidelines.'}
           </p>
         </div>
       </footer>
@@ -6927,7 +6995,7 @@ function LandingPage() {
           <div className="bg-[#1E293B] border border-slate-800 w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4">
             <div className="p-8">
               <div className="flex justify-between items-center mb-6">
-                <h3 className="text-xl font-bold">Welcome Back</h3>
+                <h3 className="text-xl font-bold">{isArabic ? 'مرحباً بعودتك' : 'Welcome Back'}</h3>
                 <Button variant="ghost" size="icon" onClick={() => setShowAuth(false)} className="-mr-2 -mt-2">
                   <X className="w-5 h-5" />
                 </Button>
@@ -6944,28 +7012,30 @@ function LandingPage() {
                     <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
                     <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                   </svg>
-                  Sign in with Google
+                  {isArabic ? 'تسجيل الدخول باستخدام Google' : 'Sign in with Google'}
                 </Button>
                 
                 <div className="relative flex items-center py-2">
                   <div className="flex-grow border-t border-slate-700"></div>
-                  <span className="flex-shrink-0 mx-4 text-xs text-slate-500">or continue with email</span>
+                  <span className="flex-shrink-0 mx-4 text-xs text-slate-500">{isArabic ? 'أو المتابعة عبر البريد الإلكتروني' : 'or continue with email'}</span>
                   <div className="flex-grow border-t border-slate-700"></div>
                 </div>
 
                 <div className="space-y-4">
                   <div>
-                    <Label>Email Address</Label>
+                    <Label>{isArabic ? 'عنوان البريد الإلكتروني' : 'Email Address'}</Label>
                     <Input placeholder="you@example.com" className="mt-1" />
                   </div>
                   <Button className="w-full h-12" onClick={() => { login(); setShowAuth(false); }}>
-                    <LogIn className="w-4 h-4 mr-2" /> Continue
+                    <LogIn className="w-4 h-4 mr-2" /> {isArabic ? 'متابعة' : 'Continue'}
                   </Button>
                 </div>
               </div>
             </div>
             <div className="bg-slate-900/50 p-4 text-center text-xs text-slate-500 border-t border-slate-800">
-              By continuing, you agree to our Terms of Service and Privacy Policy.
+              {isArabic 
+                ? 'بالمتابعة، أنت توافق على شروط الخدمة وسياسة الخصوصية الخاصة بنا.' 
+                : 'By continuing, you agree to our Terms of Service and Privacy Policy.'}
             </div>
           </div>
         </div>

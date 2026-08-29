@@ -490,8 +490,9 @@ ${text}`;
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt: promptText,
-          systemInstruction: 'You are an elite SEO editor and humanizer that edits markdown articles to 100% SEO perfection.',
+          systemInstruction: isArabic ? 'You are an elite SEO editor writing in authentic Arabic.' : 'You are an elite SEO editor writing in native English.',
           temperature: 0.7,
+          language: isArabic ? 'ar' : 'en'
         }),
       });
 

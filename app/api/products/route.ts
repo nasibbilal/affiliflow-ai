@@ -186,7 +186,8 @@ export async function POST(req: NextRequest) {
       keys = {}, 
       sort = 'VOLUME_DESC', 
       filterBestSellers = false,
-      minCommission = 0
+      minCommission = 0,
+      language = 'ar'
     } = body;
 
     const searchQuery = (query || 'Best Sellers').trim();
@@ -217,7 +218,7 @@ export async function POST(req: NextRequest) {
               v: '2.0',
               product_ids: aliId,
               target_currency: 'USD',
-              target_language: 'EN',
+              target_language: language === 'en' ? 'EN' : 'AR',
               tracking_id: tid
             };
             params.sign = generateTopSignature(params, keys.aliSecret.trim());
@@ -407,7 +408,7 @@ Return ONLY a valid JSON object matching:
             v: '2.0',
             keywords: searchQuery,
             target_currency: 'USD',
-            target_language: 'EN',
+            target_language: language === 'en' ? 'EN' : 'AR',
             tracking_id: tid,
             sort: activeSort, // VOLUME_DESC for Best Sellers / Highest Orders
             page_size: '12',

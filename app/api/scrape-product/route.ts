@@ -237,7 +237,7 @@ function cleanHtmlContent(html: string): string {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { url, keys = {} } = body;
+    const { url, keys = {}, language = 'ar' } = body;
 
     if (!url || typeof url !== 'string' || !url.trim()) {
       return NextResponse.json({ error: "Please provide a valid Product URL or link" }, { status: 400 });
@@ -324,7 +324,7 @@ export async function POST(req: NextRequest) {
             v: '2.0',
             product_ids: aliItemId,
             target_currency: 'USD',
-            target_language: 'EN',
+            target_language: language === 'en' ? 'EN' : 'AR',
             tracking_id: (keys.aliTrackingId || 'affiliflow_default').trim()
           };
           params.sign = generateTopSignature(params, keys.aliSecret.trim());
