@@ -15,6 +15,7 @@ export interface CampaignAssetBundle {
     wordCount?: string;
     targetUrl?: string;
     productUrl?: string;
+    metaDescription?: string;
     timestamp: number;
   };
   video?: {
@@ -217,7 +218,7 @@ interface AppContextType {
   setApiKeys: (keys: Record<string, string>) => void;
   updateApiKey: (name: string, value: string) => void;
   campaignBundle: CampaignAssetBundle | null;
-  saveCampaignArticle: (articleData: { rawText: string; parts: { type: 'text' | 'image'; content: string; alt?: string; category?: string }[]; mode?: string; wordCount?: string; targetUrl?: string; productUrl?: string }, meta?: { primaryKeyword: string; niche?: string; supportingKeywords?: string[] }) => void;
+  saveCampaignArticle: (articleData: { rawText: string; parts: { type: 'text' | 'image'; content: string; alt?: string; category?: string }[]; mode?: string; wordCount?: string; targetUrl?: string; productUrl?: string; metaDescription?: string }, meta?: { primaryKeyword: string; niche?: string; supportingKeywords?: string[] }) => void;
   saveCampaignVideo: (videoData: { title: string; hook: string; script: string; description: string; format?: string }, meta?: { primaryKeyword: string; niche?: string; supportingKeywords?: string[] }) => void;
   saveCampaignLanding: (landingData: any, meta?: { primaryKeyword: string; niche?: string; supportingKeywords?: string[] }) => void;
   initializeNewCampaignKeyword: (keyword: string, niche?: string, supportingKeywords?: string[]) => void;
@@ -362,7 +363,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       mode?: string; 
       wordCount?: string; 
       targetUrl?: string; 
-      productUrl?: string 
+      productUrl?: string;
+      metaDescription?: string;
     }, 
     meta?: { primaryKeyword: string; niche?: string; supportingKeywords?: string[] }
   ) => {
@@ -379,6 +381,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           wordCount: articleData.wordCount,
           targetUrl: articleData.targetUrl,
           productUrl: articleData.productUrl,
+          metaDescription: articleData.metaDescription,
           timestamp: Date.now()
         },
         video: prev?.video,

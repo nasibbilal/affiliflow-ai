@@ -16,6 +16,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import dashboardPreviewImg from '@/src/assets/images/affiliate_dashboard_preview_1786399404697.jpg';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { marked } from 'marked';
 import { ExportSyncModal } from '@/components/ExportSyncModal';
 import { ArticleToScriptModal } from '@/components/ArticleToScriptModal';
 import { WordCountStatsBar, WordCountInlineBadge } from '@/components/WordCountStats';
@@ -4431,6 +4432,8 @@ function ReviewerSection({
   const [copied, setCopied] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isScriptModalOpen, setIsScriptModalOpen] = useState(false);
+  const [metaDescription, setMetaDescription] = useState(campaignBundle?.article?.metaDescription || '');
+  const [copiedMeta, setCopiedMeta] = useState(false);
 
   const parseMarkdownParts = useCallback((text: string, currentKeyword: string = '', currentNiche: string = '') => {
     if (!text) return [];
@@ -4481,13 +4484,35 @@ function ReviewerSection({
         } else if (campaignBundle.article.rawText) {
           setArticleParts(parseMarkdownParts(campaignBundle.article.rawText, campaignBundle.primaryKeyword, campaignBundle.niche));
         }
+        if (campaignBundle.article.metaDescription) {
+          setMetaDescription(campaignBundle.article.metaDescription);
+        }
       }
     });
   }, [campaignBundle, initialArticle, campaignData?.primaryKeyword, campaignData?.niche, productUrl, niche, articleParts.length, parseMarkdownParts]);
 
+  const getFormattedArticleText = useCallback(() => {
+    return articleParts.map(p => {
+      if (p.type === 'image') {
+        return `<p dir="ltr" style="text-align: left;"><img src="${p.content}" alt="${p.alt || 'Descriptive keyword for SEO'}" /></p>`;
+      }
+      return p.content;
+    }).join('\n\n');
+  }, [articleParts]);
+
   const handleCopy = () => {
-    const text = articleParts.map(p => p.content).join('\n\n');
-    navigator.clipboard.writeText(text);
+    const text = getFormattedArticleText();
+    let htmlContent = marked.parse(text) as string;
+    // Ensure all links open in new tab and have SEO rel attributes
+    htmlContent = htmlContent.replace(/<a /g, '<a target="_blank" rel="noopener nofollow" ');
+    
+    // Fallback title if there's no H1 at the very top (though prompt enforces it)
+    let finalHtml = htmlContent;
+    if (!htmlContent.toLowerCase().includes('<h1')) {
+       finalHtml = `<h1>${productUrl || 'Product Review'}</h1>\n${htmlContent}`;
+    }
+
+    navigator.clipboard.writeText(finalHtml);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -4501,6 +4526,18 @@ function ReviewerSection({
     setArticleParts([]);
     
     try {
+      const metaDescriptionDirective = `
+GOOGLE META DESCRIPTION & SEARCH INTENT:
+At the very end of your response, append a dedicated section for the Google Meta Description formatted EXACTLY like this:
+---META_DESCRIPTION---
+[Your 150-character meta description here]
+---END_META_DESCRIPTION---
+The meta description MUST:
+- Be strictly around 150 characters.
+- Clearly state the problem or pain point the audience is facing.
+- Explicitly state that the solution can be found in this article to encourage reading.
+- Highlight the exact benefit or value the reader will get.`;
+
       let prompt = '';
       const languageText = lang === 'ar' ? 'Arabic' : 'English';
       const affiliateLinkText = (targetUrl && targetUrl.trim()) ? targetUrl.trim() : 'https://example.com/affiliate-offer';
@@ -4508,71 +4545,88 @@ function ReviewerSection({
       
       if (mode === 'review') {
         let lengthRule = '';
+        let targetWordEstimate = 800;
+        
         if (wordCount.includes('2500') || wordCount.includes('3000') || wordCount.includes('In-Depth')) {
-          lengthRule = `CRITICAL WORD COUNT DIRECTIVE: THIS MUST BE AN EXHAUSTIVE, MEGA IN-DEPTH GUIDE OF AT LEAST 2500 TO 3000+ WORDS.
+          targetWordEstimate = 3000;
+          lengthRule = `CRITICAL WORD COUNT DIRECTIVE: THIS MUST BE AN EXHAUSTIVE, MEGA IN-DEPTH GUIDE. YOU MUST GENERATE A MASSIVE 4000+ WORD ARTICLE TO SATISFY THE REQUIREMENT.
 DO NOT SHORTEN OR SUMMARIZE. Write extensive, highly detailed paragraphs under at least 10 to 14 distinct H2 (##) and H3 (###) subheadings.
 You MUST expand each of the following sections with rich hands-on details, technical observations, real-world examples, and deep analysis:
-1. Title & Engaging First-Person Story Hook (Personal backstory, testing environment, initial doubts - 250+ words)
-2. In-Depth Product Overview & Specifications Breakdown (250+ words)
-3. 30-Day Real World Testing & Performance Review (Deep hands-on experience, benchmark tests - 400+ words)
-4. Comprehensive Feature-by-Feature Deep Dive (Design, Usability, Performance, Value - 400+ words)
-5. Exhaustive Pros & Cons List (Detailed analysis of every single pro and limitation - 300+ words)
-6. Markdown Comparison Table & Competitor Analysis (Comparing top 3 alternatives - 300+ words)
-7. Who Should Buy This & Who Should Skip It? (Target audience profiling - 250+ words)
-8. Pricing, Plans & True Value For Money Assessment (200+ words)
-9. Setup, Best Practices & Optimization Tips (Step-by-step walkthrough - 250+ words)
-10. Frequently Asked Questions (FAQ) (At least 6-8 detailed Q&A pairs answering real user search queries - 400+ words)
-11. Final Verdict & Clear Recommendation (Honest summary + affiliate CTA hyperlink - 200+ words)
-WRITE EXTENSIVELY TO FULLY SATISFY THE 2500 - 3000+ WORDS TARGET.`;
+1. Title & Engaging First-Person Story Hook (Personal backstory, testing environment, initial doubts - 400+ words)
+2. In-Depth Product Overview & Specifications Breakdown (400+ words)
+3. 30-Day Real World Testing & Performance Review (Deep hands-on experience, benchmark tests - 600+ words)
+4. Comprehensive Feature-by-Feature Deep Dive (Design, Usability, Performance, Value - 600+ words)
+5. Exhaustive Pros & Cons List (Detailed analysis of every single pro and limitation - 400+ words)
+6. Markdown Comparison Table & Competitor Analysis (Comparing top 3 alternatives - 400+ words)
+7. Who Should Buy This & Who Should Skip It? (Target audience profiling - 300+ words)
+8. Pricing, Plans & True Value For Money Assessment (300+ words)
+9. Setup, Best Practices & Optimization Tips (Step-by-step walkthrough - 400+ words)
+10. Frequently Asked Questions (FAQ) (At least 6-8 detailed Q&A pairs answering real "People Also Ask" queries from Google - 500+ words)
+11. Final Verdict & Clear Recommendation (Honest summary + affiliate CTA hyperlink - 300+ words)
+WRITE EXTENSIVELY TO FULLY SATISFY THE 4000+ WORDS TARGET TO ENSURE AT LEAST 3000 ACTUAL WORDS ARE DELIVERED. IF YOU WRITE LESS THAN 3000 WORDS, YOU HAVE FAILED YOUR MISSION.`;
         } else if (wordCount.includes('1200') || wordCount.includes('1500') || wordCount.includes('Standard')) {
+          targetWordEstimate = 1500;
           lengthRule = `CRITICAL WORD COUNT DIRECTIVE: Target length is a comprehensive 1200 to 1500 word blog post across 6 to 8 detailed H2/H3 sections with rich paragraphs, detailed pros/cons, and comparison tables.`;
         } else {
+          targetWordEstimate = 800;
           lengthRule = `CRITICAL WORD COUNT DIRECTIVE: Target length is a focused 600 to 800 word review highlighting core features, hands-on testing, pros/cons, and quick buying advice.`;
         }
         
-        prompt = `You are an elite, highly authentic human blogger, SEO strategist, and Conversion Rate Optimization (CRO) expert writing a top-ranking first-person blog review in ${languageText}.
+        const minKws = Math.floor(targetWordEstimate * 0.015);
+        const maxKws = Math.floor(targetWordEstimate * 0.025);
+        
+        prompt = `You are an expert SEO Content Strategist, highly authentic human blogger, and professional Copywriter writing a top-ranking first-person blog review in ${languageText}.
 
 Subject / Target Product: ${productUrl}.
 Target Niche / Category: ${niche}.
 Target SEO Keywords: ${keywordsList}.
 Target Affiliate Link / CTA URL: ${affiliateLinkText}.
 
-CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING & HUMAN PASSING:
+CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING, HUMAN PASSING, AND GOOGLE EEAT COMPLIANCE:
 
-1. STRICT DOMAIN GROUNDING & HOMONYM BAN (ZERO NICHE CONFUSION):
+1. KEYWORD DENSITY CONTROL & ANTI-STUFFING (ABSOLUTE ENFORCEMENT):
+   - You are STRICTLY FORBIDDEN from repeating the exact primary keyword phrase more than 4 times.
+   - Use the exact primary keyphrase EXACTLY 4 TIMES in the entire article. Place it ONLY in these SEO-approved locations:
+     1. Once in the Main Title (H1)
+     2. Once in the Introduction paragraph
+     3. Once in ONE Subheading (H2)
+     4. Once in the Conclusion
+   - DO NOT insert the exact long-tail keyword anywhere else in the body paragraphs, lists, or table cells.
+   - For all other references in the body text, you MUST use natural synonyms, brand names, or contextual pronouns (e.g., "this platform", "the network", "the system", "this guide").
+   - You MUST satisfy Google's Experience, Expertise, Authoritativeness, and Trustworthiness (EEAT) guidelines. Provide original insights, deep analysis, and a realistic evaluation. 
+
+2. STRICT DOMAIN GROUNDING & HOMONYM BAN (ZERO NICHE CONFUSION):
    - Every single word, paragraph, feature breakdown, comparison, and subheading MUST be 100% strictly relevant to the exact domain/nature of the subject (${productUrl}) in the "${niche}" category.
    - ABSOLUTELY FORBIDDEN FROM INSERTING HOMONYM KEYWORDS FROM UNRELATED INDUSTRIES!
-     * Example: If reviewing "impact.com" (a digital affiliate network/SaaS platform), DO NOT insert hardware tool keywords like impact driver, impact wrench, drill, bits, impact gun, DeWalt, or Milwaukee!
-     * Example: If reviewing physical hardware tools, DO NOT insert software/SaaS affiliate platform terms.
    - Maintain 100% semantic relevance strictly focused on the real-world function, features, pricing, and pros/cons of ${productUrl}.
 
-2. HUMAN WRITING PERSONA & ABSOLUTE BAN ON AI CLICHÉS & ROBOTIC PATTERNS:
-   - Write from a genuine practitioner's first-person perspective ("In my 6 months using this platform...", "When I first configured tracking...", "What stood out during my testing...").
+3. HUMAN VOICE & FLOW:
+   - Write in an authentic, first-person practitioner tone ("I", "my experience").
+   - Vary sentence structures (mix short, medium, and long sentences).
    - STRICTLY BAN ALL AI CLICHÉ OPENERS & ROBOTIC TRANSITION PHRASES:
-     - DO NOT USE: "In conclusion", "To conclude", "In summary", "In this article", "It is important to note", "It is worth mentioning", "It is crucial to understand", "In today's digital landscape", "In today's fast-paced world", "Without further ado", "Let's dive in", "Look no further", "Furthermore", "Delve", "Tapestry", "I remember the exact moment", "If you are hunting for...", "is non-negotiable", "Reality Check", "Final Verdict".
+     - DO NOT USE: "In conclusion", "To conclude", "In summary", "In this article", "It is important to note", "It is worth mentioning", "It is crucial to understand", "In today's digital landscape", "In today's fast-paced world", "Without further ado", "Let's dive in", "Look no further", "Furthermore", "Delve", "Tapestry", "I remember the exact moment", "If you are hunting for...", "is non-negotiable", "Reality Check", "Final Verdict", "testament to".
      - Forbidden Arabic clichés: "في ختام هذا المقال", "في هذا المقال", "من الجدير بالذكر", "من المهم الإشارة إلى", "في عصرنا الرقمي اليوم", "علاوة على ذلك", "دعونا نتعمق", "أتذكر اللحظة بالتحديد", "إذا كنت تبحث عن", "أمر لا تفاوض فيه", "القرار النهائي".
    - DO NOT USE PROGRAMMED ICON CALLOUT BOXES like "> 💡 **Personal Tip**:" or "> ⚠️ **Watch Out**:". Use clean Markdown prose with natural editorial blockquotes if needed (> Note:...).
-   - Include REAL PRACTICAL NUANCES & BALANCED CRITIQUE: Mention realistic friction points (e.g., for SaaS/Impact.com: strict publisher approval requirements, learning curve for tracking parameters, payment threshold rules; for physical products: real weight, noise level, price).
+   - Include REAL PRACTICAL NUANCES & BALANCED CRITIQUE.
 
-3. STRICT AFFILIATE LINK DENSITY LIMIT (MAX 3 TO 4 LINKS TOTAL):
-   - STRICTLY LIMIT the affiliate hyperlink (${affiliateLinkText}) to EXACTLY 3 TO 4 NATURAL PLACEMENTS across the ENTIRE article:
-     1. One natural text link in the opening introduction narrative.
-     2. One link inside the Markdown summary comparison table.
-     3. One final clear Call-To-Action (CTA) link in the final recommendation.
-   - DO NOT hyper-link every keyword or insert links in every paragraph. High link density causes Google "Thin Affiliate Content" search penalties.
+4. STRICT AFFILIATE LINK DENSITY LIMIT (MAX 3 TO 4 LINKS TOTAL):
+   - STRICTLY LIMIT the affiliate hyperlink (${affiliateLinkText}) to EXACTLY 3 TO 4 NATURAL PLACEMENTS across the ENTIRE article.
+   - DO NOT hyper-link every keyword or insert links in every paragraph. High link density causes Google "Thin Affiliate Content" and SPAM penalties.
 
-4. CLEAN BLOG MARKDOWN FORMATTING:
+5. CLEAN BLOG MARKDOWN FORMATTING:
+   - Match the target output language strictly with the user's input request language.
    - Main Blog Title MUST start with # (H1) at the very top.
-   - Main section headers MUST start with ## (H2).
+   - Main section headers MUST start with ## (H2) (use 2 to 4 clear headings minimum).
    - Sub-sections MUST start with ### (H3).
    - Use bullet points (-) for key specs, pros, and cons.
-   - Include a crisp Markdown Comparison Table comparing this option against top alternatives in ${niche}.
+   - Include a crisp Markdown Comparison Table where appropriate for conversion optimization (CRO).
    - Insert EXACTLY TWO image placeholders formatted as "[IMAGE_1]" and "[IMAGE_2]" interspersed between major sections.
 
 ${lengthRule}
+${metaDescriptionDirective}
 `;
       } else if (mode === 'rewriter') {
-        prompt = `You are a humanizing article editor. Rewrite the following text in ${languageText} for a "${niche}" audience into a high-ranking first-person blog post.
+        prompt = `You are a humanizing article editor and SEO expert. Rewrite the following text in ${languageText} for a "${niche}" audience into a high-ranking first-person blog post.
 Target SEO Keywords: ${keywordsList}.
 Target Affiliate Link: ${affiliateLinkText}.
 
@@ -4580,13 +4634,33 @@ Original Article:
 ${originalArticle}
 
 CRITICAL REWRITING DIRECTIVES:
-- Rewrite in a first-person "I/My" storytelling narrative ("In my experience", "When I tested this...", "After using this for months...").
-- REMOVE ALL robotic AI clichés ("In conclusion", "In this article", "It is important to note", "In today's digital landscape", "Furthermore", "Delve", "في ختام هذا المقال", "في هذا المقال", "من الجدير بالذكر").
-- Format with clean Markdown: # for main title (H1), ## for sections (H2), ### for subsections (H3).
-- Include bullet points and a Markdown comparison table.
-- Embed target keywords naturally into H1, H2, and body paragraphs.
-- STRICT AFFILIATE LINK LIMIT (EXACTLY 2 TO 4 LINKS TOTAL): Embed affiliate link (${affiliateLinkText}) strictly 2 to 4 times across the entire article in natural spots (1 in intro, 1 inside comparison table, 1 in final CTA). DO NOT put more than 4 links or hyperlink every paragraph to prevent Google spam penalties!
-- Keep image placeholders like [IMAGE_1] and [IMAGE_2].`;
+
+1. KEYWORD DENSITY CONTROL & ANTI-STUFFING (ABSOLUTE ENFORCEMENT):
+   - You are STRICTLY FORBIDDEN from repeating the exact primary keyword phrase more than 4 times.
+   - Use the exact primary keyphrase EXACTLY 4 TIMES in the entire article. Place it ONLY in these SEO-approved locations:
+     1. Once in the Main Title (H1)
+     2. Once in the Introduction paragraph
+     3. Once in ONE Subheading (H2)
+     4. Once in the Conclusion
+   - DO NOT insert the exact long-tail keyword anywhere else in the body paragraphs, lists, or table cells.
+   - For all other references in the body text, you MUST use natural synonyms, brand names, or contextual pronouns (e.g., "this platform", "the network", "the system", "this guide").
+
+2. HUMAN VOICE & FLOW:
+   - Rewrite in an authentic, first-person practitioner tone ("I", "my experience").
+   - Vary sentence structures (mix short, medium, and long sentences).
+   - REMOVE ALL robotic AI clichés ("In conclusion", "In this article", "It is important to note", "In today's digital landscape", "Furthermore", "Delve", "testament to", "final verdict", "في ختام هذا المقال", "في هذا المقال", "من الجدير بالذكر").
+
+3. STRUCTURE & FORMATTING:
+   - Format with clean Markdown: # for main title (H1), ## for sections (H2) (use 2 to 4 clear headings minimum), ### for subsections (H3).
+   - Include bullet points and a Markdown comparison table where appropriate for conversion optimization (CRO).
+   - Match the target output language strictly with the user's input request language.
+
+4. STRICT AFFILIATE LINK LIMIT (EXACTLY 3 TO 4 LINKS TOTAL):
+   - Embed affiliate link (${affiliateLinkText}) strictly 3 to 4 times across the entire article in natural spots. DO NOT hyper-link every paragraph to prevent Google spam penalties.
+   - Keep image placeholders like [IMAGE_1] and [IMAGE_2].
+
+${metaDescriptionDirective}
+`;
       } else if (mode === 'forum') {
         prompt = `Write a smart, helpful forum/Quora answer in ${languageText} for the "${niche}" niche.
         Topic/Question context: ${productUrl}
@@ -4612,14 +4686,69 @@ CRITICAL REWRITING DIRECTIVES:
          })
       });
       const data = await res.json();
-      const text = data.text || '';
+
+      if (!res.ok) {
+        if (data.error && (data.error.includes("exceeded your current quota") || data.error.includes("429") || data.error.includes("RESOURCE_EXHAUSTED"))) {
+          setArticleParts([{ type: 'text', content: lang === 'ar' ? '⚠️ لقد استنفدت حصتك المجانية من كلمات Gemini لهذا اليوم (25 مليون رمز). يرجى العودة غداً أو إضافة مفتاح API خاص بك في الإعدادات.' : '⚠️ You have exhausted your daily free Gemini quota (25M tokens). Please come back tomorrow or add your own API key in Settings.' }]);
+          setLoading(false);
+          return;
+        }
+        throw new Error(data.error || "Failed to generate");
+      }
+
+      let text = data.text || '';
       
+      if (mode === 'review' && (wordCount.includes('2500') || wordCount.includes('3000') || wordCount.includes('In-Depth'))) {
+        const numWords = text.trim().split(/\s+/).filter((w: string) => w.length > 0).length;
+        if (numWords < 2500) {
+          const expansionPrompt = `The previous article you generated was only ${numWords} words. The strict requirement is a MASSIVE 3000+ word in-depth guide.
+You MUST expand the article below. DO NOT change the existing good content, but INJECT much deeper analysis, more technical details, additional H2/H3 subsections, extended pros/cons, and more real-world examples.
+Make it significantly longer and richer.
+
+Here is the current article to expand:
+${text}
+
+Return the FULL, EXPANDED Markdown article. DO NOT include conversational wrapper text.`;
+
+          const expandRes = await fetch('/api/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                prompt: expansionPrompt,
+                apiKey: apiKeys.geminiKey,
+                systemInstruction: lang === 'ar'
+                  ? "You are an expert human copywriter and digital marketer writing authentic, high-converting Arabic."
+                  : "You are an expert human copywriter and digital marketer writing authentic, high-converting English.",
+                language: lang
+            })
+          });
+          const expandData = await expandRes.json();
+          if (expandRes.ok && expandData.text) {
+             text = expandData.text;
+          }
+        }
+      }
+
+      let metaDesc = '';
+      if (text.includes('---META_DESCRIPTION---')) {
+        const splitParts = text.split('---META_DESCRIPTION---');
+        text = splitParts[0].trim();
+        const metaPart = splitParts[1] || '';
+        if (metaPart.includes('---END_META_DESCRIPTION---')) {
+          metaDesc = metaPart.split('---END_META_DESCRIPTION---')[0].trim();
+          text += '\n' + (metaPart.split('---END_META_DESCRIPTION---')[1] || '').trim();
+        } else {
+          metaDesc = metaPart.trim();
+        }
+      }
+      setMetaDescription(metaDesc);
+
       const parts = parseMarkdownParts(text, productUrl || campaignData?.primaryKeyword, niche);
       setArticleParts(parts);
 
       const parsedSupportingKeywords = targetKeywords.split(',').map(s => s.trim()).filter(Boolean);
       saveCampaignArticle(
-        { rawText: text, parts, mode, wordCount, targetUrl, productUrl },
+        { rawText: text, parts, mode, wordCount, targetUrl, productUrl, metaDescription: metaDesc },
         { primaryKeyword: productUrl || campaignData?.primaryKeyword || 'Active Product', niche, supportingKeywords: parsedSupportingKeywords }
       );
     } catch (e) {
@@ -4821,7 +4950,7 @@ CRITICAL REWRITING DIRECTIVES:
                 </Button>
                 <Button variant="outline" size="sm" onClick={handleCopy} className="text-xs border-slate-700 hover:bg-slate-800 text-slate-300 h-8 px-3">
                   {copied ? <Check className="w-3.5 h-3.5 mr-1.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1.5" />}
-                  {copied ? "Copied!" : "Copy Output"}
+                  {copied ? (language === 'ar' ? 'تم نسخ HTML!' : 'HTML Copied!') : (language === 'ar' ? 'نسخ HTML' : 'Copy HTML')}
                 </Button>
               </div>
             )}
@@ -4943,12 +5072,45 @@ CRITICAL REWRITING DIRECTIVES:
             )}
           </div>
         </Card>
+
+        {metaDescription && (
+          <Card className="bg-slate-900/50 border-emerald-500/30 overflow-hidden shadow-2xl p-0 animate-in fade-in slide-in-from-bottom-4 relative">
+            <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500/80 shadow-[0_0_15px_rgba(16,185,129,0.5)]"></div>
+            <div className="p-5 flex flex-col gap-3">
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-2 text-emerald-400">
+                  <Search className="w-5 h-5" />
+                  <h3 className="font-semibold text-lg">Google Meta Description</h3>
+                  <span className="text-xs bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-500/30 font-mono ml-2">
+                    {metaDescription.length} chars
+                  </span>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    navigator.clipboard.writeText(metaDescription);
+                    setCopiedMeta(true);
+                    setTimeout(() => setCopiedMeta(false), 2000);
+                  }}
+                  className="text-xs border-emerald-700/50 hover:bg-emerald-900/50 text-emerald-300 h-8 px-3"
+                >
+                  {copiedMeta ? <Check className="w-3.5 h-3.5 mr-1.5" /> : <Copy className="w-3.5 h-3.5 mr-1.5" />}
+                  {copiedMeta ? 'Copied!' : 'Copy Meta Description'}
+                </Button>
+              </div>
+              <p className="text-slate-300 text-sm leading-relaxed border border-slate-700/60 bg-slate-950/60 p-3 rounded-lg shadow-inner font-mono text-emerald-200/90">
+                {metaDescription}
+              </p>
+            </div>
+          </Card>
+        )}
       </div>
 
       <ExportSyncModal
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
-        articleText={campaignBundle?.article?.rawText || articleParts.map(p => p.content).join('\n\n')}
+        articleText={getFormattedArticleText()}
         defaultTitle={productUrl ? `${productUrl} - Comprehensive In-Depth Review` : ''}
         images={articleParts.filter(p => p.type === 'image').map(p => ({
           url: p.content,
@@ -4961,7 +5123,7 @@ CRITICAL REWRITING DIRECTIVES:
       <ArticleToScriptModal
         isOpen={isScriptModalOpen}
         onClose={() => setIsScriptModalOpen(false)}
-        articleText={campaignBundle?.article?.rawText || articleParts.map(p => p.content).join('\n\n')}
+        articleText={getFormattedArticleText()}
         primaryKeyword={productUrl || campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || 'Product Review'}
         niche={niche}
         affiliateUrl={targetUrl}
@@ -5062,15 +5224,17 @@ function SEOAuditSection() {
     if (!content || !auditResult) return;
     setFixing(true);
     try {
+      const targetWords = auditResult.wordCount || 1000;
+
       const prompt = `Rewrite the following article to improve its SEO score to 100/100.
       Target Keyword: "${keyword}"
       Current Suggestions to fix: ${auditResult.suggestions?.join(', ')}
       
       Ensure you:
-      - Include the keyword in the title/H1 and first 100 words.
       - Add H2/H3 subheadings if missing.
       - Make the sentence length bursty (AI safe).
       - Maintain Markdown formatting and placeholders.
+      - CRITICAL ANTI-STUFFING RULE: You are STRICTLY FORBIDDEN from using the exact keyword phrase "${keyword}" more than 4 times. You MUST ensure it appears EXACTLY 4 times in the entire text (H1, Intro, one H2, Conclusion) and REMOVE all other occurrences. Use pronouns or synonyms for all other mentions.
       
       Content:
       ${content}

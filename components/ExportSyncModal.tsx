@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { marked } from 'marked';
 import { useApp } from '@/components/providers';
 import { Button, Input, Card, Label, Select, Textarea } from '@/components/ui';
 import { 
@@ -162,7 +163,25 @@ export function ExportSyncModal({
     downloadFile(`${articleTitle.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'review-article'}.md`, articleText, 'text/markdown');
   };
 
+  const getBloggerOptimizedHtml = () => {
+    // Parse Markdown to HTML
+    let htmlContent = marked.parse(articleText) as string;
+    
+    // Ensure all links open in new tab and have SEO rel attributes
+    htmlContent = htmlContent.replace(/<a /g, '<a target="_blank" rel="noopener nofollow" ');
+
+    // Inject title as H1 at the top if not already present
+    let fullBody = htmlContent;
+    if (!htmlContent.toLowerCase().includes('<h1')) {
+      fullBody = `<h1>${articleTitle}</h1>\n${htmlContent}`;
+    }
+    
+    return fullBody;
+  };
+
   const handleDownloadHtml = () => {
+    const fullBody = getBloggerOptimizedHtml();
+    
     const plainHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -170,27 +189,31 @@ export function ExportSyncModal({
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${articleTitle}</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.7; color: #334155; max-width: 800px; margin: 40px auto; padding: 0 20px; }
-    h1 { font-size: 32px; color: #0f172a; }
-    h2 { font-size: 24px; color: #1e293b; border-left: 4px solid #4f46e5; padding-left: 12px; margin-top: 32px; }
-    a { color: #4f46e5; font-weight: 600; }
-    img { max-width: 100%; height: auto; border-radius: 12px; }
-    table { width: 100%; border-collapse: collapse; margin: 20px 0; }
-    th, td { border: 1px solid #e2e8f0; padding: 10px 14px; text-align: left; }
-    th { background-color: #f8fafc; }
-    blockquote { border-left: 4px solid #3b82f6; background-color: #eff6ff; padding: 12px 16px; margin: 20px 0; border-radius: 0 8px 8px 0; }
+    /* Clean, white-background, default styling for Blogger/SEO */
+    body { font-family: Arial, Helvetica, sans-serif; line-height: 1.6; color: #111; background-color: #fff; max-width: 800px; margin: 40px auto; padding: 0 20px; }
+    h1 { font-size: 28px; color: #000; margin-bottom: 24px; }
+    h2 { font-size: 24px; color: #222; margin-top: 32px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+    h3 { font-size: 20px; color: #333; margin-top: 24px; }
+    p { margin-bottom: 16px; }
+    a { color: #0056b3; text-decoration: underline; font-weight: bold; }
+    img { max-width: 100%; height: auto; display: block; margin: 20px auto; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    ul, ol { margin-bottom: 20px; padding-left: 30px; }
+    li { margin-bottom: 8px; }
+    table { width: 100%; border-collapse: collapse; margin: 24px 0; }
+    th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+    th { background-color: #f9f9f9; font-weight: bold; }
+    blockquote { border-left: 4px solid #0056b3; background-color: #f4f8fb; padding: 16px; margin: 24px 0; font-style: italic; color: #444; }
   </style>
 </head>
 <body>
-  <h1>${articleTitle}</h1>
-  ${articleText.replace(/\n\n/g, '<br/><br/>')}
+${fullBody}
 </body>
 </html>`;
     downloadFile(`${articleTitle.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'review-article'}.html`, plainHtml, 'text/html');
   };
 
   const handleCopyCode = (type: 'html' | 'md') => {
-    const textToCopy = type === 'md' ? articleText : `<h1>${articleTitle}</h1>\n` + articleText;
+    const textToCopy = type === 'md' ? articleText : getBloggerOptimizedHtml();
     navigator.clipboard.writeText(textToCopy);
     setCopiedCode(type);
     setTimeout(() => setCopiedCode(null), 2000);

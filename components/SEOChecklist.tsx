@@ -73,6 +73,7 @@ export function SEOChecklist({
   const [isFixing, setIsFixing] = useState(false);
   const [fixingRuleId, setFixingRuleId] = useState<string | null>(null);
   const [fixSuccessMessage, setFixSuccessMessage] = useState<string | null>(null);
+  const [fixErrorMessage, setFixErrorMessage] = useState<string | null>(null);
 
   // Dynamic SEO Audit Calculation
   const audit = useMemo(() => {
@@ -241,24 +242,24 @@ export function SEOChecklist({
       kwCount = (cleanText.match(regex) || []).length;
     }
     const densityPercent = wordCount > 0 ? Number(((kwCount / wordCount) * 100).toFixed(2)) : 0;
-    const isDensityOptimal = densityPercent >= 0.3 && densityPercent <= 2.2;
+    const isDensityOptimal = kwCount >= 3 && kwCount <= 5;
     const ruleDensity: SEORuleResult = {
       id: 'keyword_density',
       category: 'keyword',
-      titleEn: 'Keyword Density (0.5% - 2.0%)',
-      titleAr: 'كثافة الكلمات المفتاحية (0.5% - 2.0%)',
-      descEn: 'Avoid keyword stuffing (>2.5%) and under-optimization (<0.3%).',
-      descAr: 'تجنب الحشو المفرط للكلمات (>2.5%) أو النقص الشديد (<0.3%).',
-      status: !kw ? 'pass' : isDensityOptimal ? 'pass' : densityPercent > 2.2 ? 'fail' : 'warn',
+      titleEn: 'Strict Keyword Limit (3-5 Occurrences)',
+      titleAr: 'حد الكلمات المفتاحية الصارم (3-5 تكرارات)',
+      descEn: 'Avoid keyword stuffing. The exact keyword should appear exactly 4 times in the entire article.',
+      descAr: 'تجنب الحشو. يجب أن تظهر الكلمة المفتاحية بالضبط 4 مرات في المقال بأكمله.',
+      status: !kw ? 'pass' : isDensityOptimal ? 'pass' : kwCount > 5 ? 'fail' : 'warn',
       score: 10,
-      currentValueEn: `Density: ${densityPercent}% (${kwCount} occurrences across ${wordCount} words)`,
-      currentValueAr: `الكثافة: ${densityPercent}% (${kwCount} تكرار عبر ${wordCount} كلمة)`,
-      tipEn: densityPercent > 2.2 
+      currentValueEn: `${kwCount} occurrences across ${wordCount} words`,
+      currentValueAr: `${kwCount} تكرار عبر ${wordCount} كلمة`,
+      tipEn: kwCount > 5 
         ? 'Click Auto-Fix to trim keyword stuffing and avoid search penalties.' 
-        : 'Click Auto-Fix to naturally balance keyword occurrences across paragraphs.',
-      tipAr: densityPercent > 2.2 
+        : 'Click Auto-Fix to ensure the keyword appears exactly 4 times in SEO-friendly spots.',
+      tipAr: kwCount > 5 
         ? 'انقر على "إصلاح" لتقليل التكرار المفرط وتجنب عقوبات حشو الكلمات.' 
-        : 'انقر على "إصلاح" لموازنة ظهور الكلمة بشكل طبيعي داخل الفقرات.'
+        : 'انقر على "إصلاح" للتأكد من ظهور الكلمة 4 مرات فقط في أماكن السيو.'
     };
 
     // Rule 5: Heading Hierarchy (H1 -> H2 -> H3)
@@ -447,37 +448,52 @@ export function SEOChecklist({
     if (!onUpdateArticle || isFixing) return;
     setIsFixing(true);
     setFixingRuleId(ruleToFix ? ruleToFix.id : 'all');
+    setFixErrorMessage(null);
+    setFixSuccessMessage(null);
 
     try {
+      const targetWords = audit.targetNum || 1500;
+      const minKws = Math.floor(targetWords * 0.015);
+      const maxKws = Math.floor(targetWords * 0.025);
+
       let fixInstruction = '';
       if (ruleToFix) {
         fixInstruction = isArabic 
           ? `المشكلة المراد إصلاحها فوراً: "${ruleToFix.titleAr}". ${ruleToFix.tipAr}` 
           : `Issue to fix immediately: "${ruleToFix.titleEn}". ${ruleToFix.tipEn}`;
+          
+        if (ruleToFix.id === 'keyword_density') {
+           fixInstruction += `\n\nCRITICAL DENSITY REQUIREMENT: You MUST count the current words. You are STRICTLY FORBIDDEN from using the exact phrase "${primaryKeyword}" more than 4 times. You MUST ensure it appears EXACTLY 4 times (H1, Intro, H2, Conclusion) and REMOVE all other occurrences. If you fail to do this, the SEO audit fails. Use pronouns and synonyms elsewhere.`;
+        }
       } else {
         fixInstruction = isArabic 
-          ? `إصلاح شامل لجميع الأخطاء وتوسيع المقال ليلتزم تماماً بـ ${audit.targetNum || 1500} كلمة مع إضافة عناوين فرعية H2/H3 وجدول مقارنة ووسوم الصور [IMAGE_1] و [IMAGE_2] وخلو تام من كليشيهات الـ AI.`
-          : `Comprehensive fix for all SEO issues and expand article to reach the full target word count (${audit.targetNum || 1500} words) with H2/H3 headings, comparison table, image placeholders [IMAGE_1], [IMAGE_2], and zero AI clichés.`;
+          ? `إصلاح شامل لجميع الأخطاء وتوسيع المقال ليلتزم تماماً بـ ${targetWords} كلمة مع إضافة عناوين فرعية H2/H3 وجدول مقارنة ووسوم الصور [IMAGE_1] و [IMAGE_2] وخلو تام من كليشيهات الـ AI.`
+          : `Comprehensive fix for all SEO issues and expand article to reach the full target word count (${targetWords} words) with H2/H3 headings, comparison table, image placeholders [IMAGE_1], [IMAGE_2], and zero AI clichés.`;
       }
+
+      const wordCountDirective = targetWords >= 2000
+        ? `5. EXTREME WORD COUNT COMPLIANCE (${targetWords}+ WORDS REQUIRED):\n   - You MUST write a massive, exhaustive, deep-dive guide.\n   - Create at least 10 to 14 distinct H2/H3 sections.\n   - Each section must be highly detailed (300+ words per section).\n   - Do NOT summarize or cut corners. Expand on technical details, use-cases, pros/cons, and real-world examples.`
+        : `5. WORD COUNT COMPLIANCE: The final article MUST contain AT LEAST ${targetWords} WORDS. Expand with rich H2/H3 sub-sections, pros & cons, technical breakdowns, and Google snippet FAQ section if needed.`;
 
       const promptText = `You are an elite SEO editor and conversion copywriter.
 Task: Edit and rewrite the following article text to achieve 100% SEO perfection, 100% human AI detector bypass score, and strict Google anti-spam compliance.
 
-CRITICAL MANDATES:
+CRITICAL MANDATES (GOOGLE HELPFUL CONTENT & EEAT COMPLIANCE):
 1. ${fixInstruction}
-2. Primary Focus Keyword: "${primaryKeyword || 'Product'}". Ensure exact wording appears in H1 title, first 100 words, and H2/H3 subheadings naturally.
+2. Primary Focus Keyword: "${primaryKeyword || 'Product'}". STRICT ANTI-STUFFING RULE: You are STRICTLY FORBIDDEN from repeating the exact primary keyword phrase more than 4 times. Use it EXACTLY 4 times in the entire text (H1, Intro, one H2, Conclusion). For all other mentions, use pronouns or synonyms.
 3. STRICT AFFILIATE LINK LIMIT (EXACTLY 2 TO 4 LINKS TOTAL):
    - Include ONLY 2 TO 4 affiliate hyperlinks (${affiliateUrl || 'https://example.com'}) in the entire article.
    - Place them ONLY in search-engine-friendly, high-converting locations:
      a) 1 natural text link in the opening introduction narrative.
      b) 1 link inside the Markdown comparison table.
      c) 1 link in the final CTA recommendation section.
-   - ABSOLUTELY DO NOT exceed 4 links or hyperlink every paragraph to prevent Google "Thin Affiliate Content" penalties!
-4. 100% HUMAN DETECTOR BYPASS & FIRST-PERSON PERSONA:
-   - Write from an authentic human tester perspective ("In my 6 months using this tool...", "What stood out during my hands-on testing...", "When I first set up...").
+   - ABSOLUTELY DO NOT exceed 4 links or hyperlink every paragraph to prevent Google "Thin Affiliate Content" and SPAM penalties!
+4. 100% HUMAN DETECTOR BYPASS & FIRST-PERSON PERSONA (CRUCIAL TO AVOID GOOGLE PENALTIES):
+   - Write from an authentic human tester perspective ("In my 6 months using this tool...", "What stood out during my hands-on testing...", "When I first set up..."). Demonstrate REAL Experience and Expertise (EEAT).
    - ABSOLUTE BAN ON AI CLICHÉS & SYNTHETIC TRANSITIONS: DO NOT use robotic phrases ("In conclusion", "Furthermore", "Delve", "In this article", "In today's digital landscape", "في هذا المقال", "في الختام", "من الجدير بالذكر", "علاوة على ذلك", "دعونا نتعمق", "أتذكر اللحظة بالتحديد").
    - Vary sentence lengths dynamically to create natural human burstiness and perplexity.
-5. WORD COUNT COMPLIANCE: The final article MUST contain AT LEAST ${audit.targetNum || 1500} WORDS. Expand with rich H2/H3 sub-sections, pros & cons, technical breakdowns, and Google snippet FAQ section if needed.
+   - Limit affiliate promotional language. Be objective, highlight real flaws and cons. Thin, purely promotional content will be penalized by Google.
+${wordCountDirective}
 6. Clean Formatting: Return markdown formatted text (# H1, ## H2, ### H3, Markdown comparison table, and image placeholders [IMAGE_1], [IMAGE_2]).
 
 Return ONLY the complete updated Markdown text of the article. Do not include conversational wrapper text.
@@ -496,19 +512,27 @@ ${text}`;
         }),
       });
 
+      const data = await res.json();
+      
       if (!res.ok) {
-        throw new Error('Failed to auto-fix article');
+        if (data.error && (data.error.includes("exceeded your current quota") || data.error.includes("429") || data.error.includes("RESOURCE_EXHAUSTED"))) {
+            throw new Error(isArabic ? "تجاوزت الحد المسموح للاستخدام المجاني من Gemini اليوم. يرجى الانتظار للغد أو إضافة مفتاح API خاص بك." : "API quota exhausted. Please add your own Gemini API key in settings or try again tomorrow.");
+        }
+        throw new Error(data.error || 'Failed to auto-fix article');
       }
 
-      const data = await res.json();
       const newText = data.text || '';
       if (newText.trim().length > 100) {
         onUpdateArticle(newText);
         setFixSuccessMessage(isArabic ? '✨ تم تصحيح المقال وتوسيعه للحد المستهدف بنجاح!' : '✨ Article fixed & expanded to target length!');
         setTimeout(() => setFixSuccessMessage(null), 3500);
+      } else {
+        throw new Error(isArabic ? "فشل توليد النص، يرجى المحاولة مرة أخرى." : "Failed to generate text, please try again.");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Auto fix error:', err);
+      setFixErrorMessage(err.message || (isArabic ? 'حدث خطأ أثناء الإصلاح.' : 'An error occurred during auto-fix.'));
+      setTimeout(() => setFixErrorMessage(null), 6000);
     } finally {
       setIsFixing(false);
       setFixingRuleId(null);
@@ -643,6 +667,17 @@ ${text}`;
           >
             <Sparkles className="w-4 h-4 text-emerald-400" />
             <span>{fixSuccessMessage}</span>
+          </motion.div>
+        )}
+        {fixErrorMessage && (
+          <motion.div 
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="bg-rose-950/90 border-b border-rose-500/30 px-4 py-2 text-xs font-semibold text-rose-300 flex items-center gap-2"
+          >
+            <XCircle className="w-4 h-4 text-rose-400" />
+            <span>{fixErrorMessage}</span>
           </motion.div>
         )}
       </AnimatePresence>
