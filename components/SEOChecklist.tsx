@@ -22,9 +22,11 @@ import {
   Zap,
   RefreshCw,
   Wand2,
-  Maximize2
+  Maximize2,
+  HelpCircle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { parseFaqsAndSchema, ensureFaqSchemaInMarkdown, FAQ_SCHEMA_PROMPT_DIRECTIVE } from '@/lib/faqSchema';
 
 export interface SEOChecklistProps {
   text: string;
@@ -376,6 +378,36 @@ export function SEOChecklist({
       tipAr: `انقر على "إصلاح بالذكاء الاصطناعي" لتوسيع المقال بأقسام وإثراءات جديدة للوصول للحد المطلوب (${targetNum} كلمة)!`
     };
 
+    // Rule 11: Dedicated FAQ Section & Valid Schema.org JSON-LD
+    const faqData = parseFaqsAndSchema(text);
+    const hasFaqHeading = /(?:##\s*(?:Frequently Asked Questions|FAQ|FAQs|الأسئلة الشائعة))/i.test(text);
+    const hasFaqJsonLd = text.includes('application/ld+json') && (text.includes('FAQPage') || text.includes('"@type": "FAQPage"') || text.includes('"@type":"FAQPage"'));
+    const isFaqComplete = faqData.hasFaq && hasFaqHeading && hasFaqJsonLd;
+    const isFaqPartial = faqData.hasFaq || hasFaqHeading;
+
+    const ruleFaqSchema: SEORuleResult = {
+      id: 'faq_schema',
+      category: 'structure',
+      titleEn: 'FAQ Section & FAQ Schema JSON-LD',
+      titleAr: 'قسم الأسئلة الشائعة وسكيمة JSON-LD للنتائج المنسقة',
+      descEn: 'Google Rich Snippets for FAQs expand SERP real estate and dramatically improve click-through rates (CTR).',
+      descAr: 'سكيمة الأسئلة الشائعة تمنح المقال مقتطفات متميزة في نتائج بحث جوجل تزيد نسبة النقر المباشر (CTR).',
+      status: isFaqComplete ? 'pass' : isFaqPartial ? 'warn' : 'fail',
+      score: 15,
+      currentValueEn: isFaqComplete 
+        ? `Valid FAQ Schema present with ${faqData.faqs.length} Google Rich Snippet questions` 
+        : isFaqPartial 
+        ? `FAQs detected (${faqData.faqs.length} Qs), but missing Schema.org FAQPage JSON-LD tag` 
+        : 'No FAQ section or Schema JSON-LD found',
+      currentValueAr: isFaqComplete 
+        ? `قسم الأسئلة وسكيمة JSON-LD متطابقة مع ${faqData.faqs.length} أسئلة معتمدة` 
+        : isFaqPartial 
+        ? `تم رصد أسئلة (${faqData.faqs.length}) ولكن تنقص سكيمة JSON-LD المعتمدة` 
+        : 'لم يتم العثور على قسم أسئلة شائعة أو سكيمة JSON-LD',
+      tipEn: 'Click Auto-Fix to automatically embed valid Schema.org FAQPage JSON-LD and generate Google People Also Ask questions.',
+      tipAr: 'انقر على "إصلاح بالذكاء الاصطناعي" لتضمين سكيمة JSON-LD وقسم أسئلة شائعة مستخرجة من بحث قوقل.'
+    };
+
     const rules: SEORuleResult[] = [
       ruleH1,
       ruleIntro,
@@ -386,6 +418,7 @@ export function SEOChecklist({
       ruleLinks,
       ruleHumanTone,
       ruleTable,
+      ruleFaqSchema,
       ruleLength
     ];
 
@@ -451,6 +484,20 @@ export function SEOChecklist({
     setFixErrorMessage(null);
     setFixSuccessMessage(null);
 
+    // Fast-path for FAQ Schema: If questions already exist, instantly inject the schema
+    if (ruleToFix && ruleToFix.id === 'faq_schema') {
+      const enriched = ensureFaqSchemaInMarkdown(text);
+      const parsed = parseFaqsAndSchema(enriched);
+      if (parsed.hasFaq && enriched.includes('<script type="application/ld+json">')) {
+        onUpdateArticle(enriched);
+        setFixSuccessMessage(isArabic ? '✨ تم استخراج وتضمين سكيمة الأسئلة الشائعة Schema.org بنجاح!' : '✨ Valid FAQ Schema.org JSON-LD embedded successfully!');
+        setTimeout(() => setFixSuccessMessage(null), 3500);
+        setIsFixing(false);
+        setFixingRuleId(null);
+        return;
+      }
+    }
+
     try {
       const targetWords = audit.targetNum || 1500;
       const minKws = Math.floor(targetWords * 0.015);
@@ -495,6 +542,7 @@ CRITICAL MANDATES (GOOGLE HELPFUL CONTENT & EEAT COMPLIANCE):
    - Limit affiliate promotional language. Be objective, highlight real flaws and cons. Thin, purely promotional content will be penalized by Google.
 ${wordCountDirective}
 6. Clean Formatting: Return markdown formatted text (# H1, ## H2, ### H3, Markdown comparison table, and image placeholders [IMAGE_1], [IMAGE_2]).
+${FAQ_SCHEMA_PROMPT_DIRECTIVE}
 
 Return ONLY the complete updated Markdown text of the article. Do not include conversational wrapper text.
 
@@ -521,7 +569,8 @@ ${text}`;
         throw new Error(data.error || 'Failed to auto-fix article');
       }
 
-      const newText = data.text || '';
+      const rawNewText = data.text || '';
+      const newText = rawNewText ? ensureFaqSchemaInMarkdown(rawNewText) : '';
       if (newText.trim().length > 100) {
         onUpdateArticle(newText);
         setFixSuccessMessage(isArabic ? '✨ تم تصحيح المقال وتوسيعه للحد المستهدف بنجاح!' : '✨ Article fixed & expanded to target length!');

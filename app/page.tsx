@@ -21,6 +21,7 @@ import { ExportSyncModal } from '@/components/ExportSyncModal';
 import { ArticleToScriptModal } from '@/components/ArticleToScriptModal';
 import { WordCountStatsBar, WordCountInlineBadge } from '@/components/WordCountStats';
 import { SEOChecklist } from '@/components/SEOChecklist';
+import { parseFaqsAndSchema, ensureFaqSchemaInMarkdown, FAQ_SCHEMA_PROMPT_DIRECTIVE, FAQSchemaResult } from '@/lib/faqSchema';
 
 function parseMarkdownParts(
   text: string,
@@ -505,6 +506,10 @@ function IntegratedCampaignStudioModal({
   const supportingKeywords = campaignData?.supportingKeywords || [];
 
   const [articleResult, setArticleResult] = useState<string>(() => campaignBundle?.article?.rawText || '');
+  const [copiedCampaignFaq, setCopiedCampaignFaq] = useState(false);
+  const campaignFaqSchema = useMemo(() => {
+    return articleResult ? parseFaqsAndSchema(articleResult) : null;
+  }, [articleResult]);
   const [videoResult, setVideoResult] = useState<{
     title: string;
     hook: string;
@@ -582,7 +587,9 @@ function IntegratedCampaignStudioModal({
    - قسم تحليل تفصيلي (المواصفات، الأداء، الراحة، القيمة مقابل السعر).
    - قسم الأسئلة الشائعة (FAQ) مع الإجابات لحصد مقتطفات جوجل المميزة (Featured Snippets).
    - دعوات واضحة لاتخاذ إجراء (Call to Action - CTA) ورابط الشراء مع تحفيز العرض الحصري.
-   - استخدم علامات توضيحية لأماكن الصور مثل [IMAGE_1] و [IMAGE_2].` : `You are an elite SEO, E-Commerce, and Affiliate Copywriter.
+   - استخدم علامات توضيحية لأماكن الصور مثل [IMAGE_1] و [IMAGE_2].
+
+${FAQ_SCHEMA_PROMPT_DIRECTIVE}` : `You are an elite SEO, E-Commerce, and Affiliate Copywriter.
 Task: Write a comprehensive, search-engine-ranking affiliate review article for: "${primaryKeyword}".
 
 MANDATORY WRITING RULES & STRATEGY:
@@ -599,7 +606,9 @@ MANDATORY WRITING RULES & STRATEGY:
    - H1 title (#), H2 sections (##), H3 subheadings (###).
    - Markdown comparison table between this product and top alternatives.
    - Deep dive breakdown, FAQs for Google snippets, and clear final CTA recommendation.
-   - Image placeholders [IMAGE_1] and [IMAGE_2].`;
+   - Image placeholders [IMAGE_1] and [IMAGE_2].
+
+${FAQ_SCHEMA_PROMPT_DIRECTIVE}`;
 
       const res = await fetch('/api/generate', {
         method: 'POST',
@@ -612,7 +621,8 @@ MANDATORY WRITING RULES & STRATEGY:
         })
       });
       const data = await res.json();
-      const articleText = data.text || data.error || (isArabic ? 'حدث خطأ أثناء توليد المقال' : 'Error generating article');
+      const rawText = data.text || '';
+      const articleText = rawText ? ensureFaqSchemaInMarkdown(rawText) : (data.error || (isArabic ? 'حدث خطأ أثناء توليد المقال' : 'Error generating article'));
       setArticleResult(articleText);
 
       saveCampaignArticle(
@@ -1072,10 +1082,53 @@ Return ONLY valid JSON without markdown wrapping:
                   <p className="text-sm font-medium">يقوم الذكاء الاصطناعي الآن بصياغة مقال إنساني متكامل يتصدر نتائج البحث...</p>
                 </div>
               ) : articleResult ? (
-                <div className="p-6 bg-slate-950 rounded-2xl border border-slate-800 prose prose-invert max-w-none text-sm leading-relaxed overflow-x-auto text-slate-300">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {articleResult}
-                  </ReactMarkdown>
+                <div className="space-y-4">
+                  <div className="p-6 bg-slate-950 rounded-2xl border border-slate-800 prose prose-invert max-w-none text-sm leading-relaxed overflow-x-auto text-slate-300">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {articleResult}
+                    </ReactMarkdown>
+                  </div>
+
+                  {campaignFaqSchema && campaignFaqSchema.hasFaq && (
+                    <div className="p-4 bg-slate-950 border border-indigo-500/40 rounded-xl space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-indigo-400 text-xs font-bold">
+                          <HelpCircle className="w-4 h-4 text-emerald-400" />
+                          <span>{isArabic ? 'سكيمة الأسئلة الشائعة (FAQ Schema JSON-LD)' : 'FAQ Schema JSON-LD'}</span>
+                          <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded border border-indigo-500/30 font-medium">
+                            {campaignFaqSchema.faqs.length} {isArabic ? 'أسئلة معتمدة للنتائج المنسقة' : 'Verified FAQ Schema Questions'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href="https://search.google.com/test/rich-results"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] text-indigo-300 hover:text-white bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors"
+                          >
+                            <span>{isArabic ? 'فحص النتائج المنسقة' : 'Test Rich Results'}</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              navigator.clipboard.writeText(campaignFaqSchema.scriptTag);
+                              setCopiedCampaignFaq(true);
+                              setTimeout(() => setCopiedCampaignFaq(false), 2000);
+                            }}
+                            className="text-[11px] h-7 px-2.5 text-indigo-300 hover:text-white"
+                          >
+                            {copiedCampaignFaq ? <Check className="w-3 h-3 text-emerald-400 mr-1" /> : <Copy className="w-3 h-3 mr-1" />}
+                            {copiedCampaignFaq ? (isArabic ? 'تم النسخ!' : 'Copied!') : (isArabic ? 'نسخ JSON-LD' : 'Copy JSON-LD')}
+                          </Button>
+                        </div>
+                      </div>
+                      <pre className="text-slate-300 text-xs leading-relaxed border border-slate-800 bg-slate-900/90 p-3 rounded-lg overflow-x-auto max-h-36 font-mono custom-scrollbar">
+                        {campaignFaqSchema.scriptTag}
+                      </pre>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="p-12 text-center bg-slate-950/60 rounded-2xl border border-dashed border-slate-800">
@@ -1765,7 +1818,7 @@ function AIContentSection({
   campaignData?: CampaignData | null;
   onClearCampaign?: () => void;
 }) {
-  const { apiKeys, language } = useApp();
+  const { apiKeys, language, saveCampaignArticle } = useApp();
   const [productUrl, setProductUrl] = useState('');
   const [isFetchingProduct, setIsFetchingProduct] = useState(false);
   const [fetchMsg, setFetchMsg] = useState('');
@@ -1784,9 +1837,17 @@ function AIContentSection({
   const [copiedResult, setCopiedResult] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isScriptModalOpen, setIsScriptModalOpen] = useState(false);
+  const [scriptModalMode, setScriptModalMode] = useState<'article_to_script' | 'video_to_article'>('article_to_script');
   const [publishStatus, setPublishStatus] = useState<{ [key: string]: string }>({});
-
   const isArabic = language === 'ar';
+
+  const [copiedFaqSchema, setCopiedFaqSchema] = useState(false);
+  const [copiedRawJson, setCopiedRawJson] = useState(false);
+  const [expandedFaqIndex, setExpandedFaqIndex] = useState<number | null>(null);
+
+  const faqSchemaResult = useMemo(() => {
+    return result ? parseFaqsAndSchema(result, { fallbackSubject: prompt || productUrl, language: isArabic ? 'ar' : 'en' }) : null;
+  }, [result, prompt, productUrl, isArabic]);
 
   const handleCopyResult = () => {
     if (!result) return;
@@ -1867,7 +1928,9 @@ function AIContentSection({
    - ضع رابط الأفلييت (${affToUse}) في 3 إلى 4 مواضع فقط في المقال بأكمله (رابط في المقدمة، رابط في جدول المقارنة، ورابط في الخاتمة). يمنع تكرار الرابط على كل سطر لتجنب عقوبة Thin Affiliate Content من قوقل.
 4. تنسيق ماركداون نظيف:
    - # للعنوان الرئيسي (H1)، ## للعناوين (H2)، ### للعناوين الفرعية (H3).
-   - قوائم نقطية (-)، جدول مقارنة بتنسيق Markdown، وتحديد وسوم الصور [IMAGE_1] و [IMAGE_2] بين الأقسام.`
+   - قوائم نقطية (-)، جدول مقارنة بتنسيق Markdown، وتحديد وسوم الصور [IMAGE_1] و [IMAGE_2] بين الأقسام.
+
+${FAQ_SCHEMA_PROMPT_DIRECTIVE}`
           : `Write an SEO-optimized, first-person blog post in English for a WordPress site.
 Topic/Product: ${prompt}.
 Target SEO Keywords: ${kwToUse}.
@@ -1902,7 +1965,9 @@ CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING & HUMAN PASSING:
    - Sub-sections MUST start with ### (H3).
    - Use bullet points (-) for key specs, pros, and cons.
    - Include a crisp Markdown Comparison Table comparing this option against top alternatives.
-   - Insert EXACTLY TWO image placeholders formatted as "[IMAGE_1]" and "[IMAGE_2]" interspersed between major sections.`;
+   - Insert EXACTLY TWO image placeholders formatted as "[IMAGE_1]" and "[IMAGE_2]" interspersed between major sections.
+
+${FAQ_SCHEMA_PROMPT_DIRECTIVE}`;
       }
 
       const res = await fetch('/api/generate', {
@@ -1916,7 +1981,9 @@ CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING & HUMAN PASSING:
         })
       });
       const data = await res.json();
-      setResult(data.text || data.error);
+      const rawOutput = data.text || '';
+      const finalArticle = rawOutput ? ensureFaqSchemaInMarkdown(rawOutput, { fallbackSubject: prompt || targetKeywords || productUrl, language: isArabic ? 'ar' : 'en' }) : (data.error || 'Error generating content.');
+      setResult(finalArticle);
     } catch (e) {
       setResult(isArabic ? "حدث خطأ أثناء الاتصال بالذكاء الاصطناعي." : "Error connecting to AI.");
     }
@@ -2045,24 +2112,54 @@ CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING & HUMAN PASSING:
                 <WordCountInlineBadge text={result} isArabic={isArabic} />
               )}
             </div>
-            {result && (
+            {result ? (
               <div className="flex items-center gap-2 flex-wrap">
                 <Button 
                   size="sm"
-                  onClick={() => setIsScriptModalOpen(true)}
+                  onClick={() => {
+                    setScriptModalMode('article_to_script');
+                    setIsScriptModalOpen(true);
+                  }}
                   className="text-xs bg-gradient-to-r from-rose-600 via-purple-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 text-white font-bold h-7 px-2.5 shadow-md flex items-center gap-1"
                 >
                   <Video className="w-3 h-3 text-rose-200" />
                   <span>{isArabic ? 'تحويل لسكريبت فيديو 🎬' : 'Convert to Script 🎬'}</span>
                 </Button>
+                <Button 
+                  size="sm"
+                  onClick={() => {
+                    setScriptModalMode('video_to_article');
+                    setIsScriptModalOpen(true);
+                  }}
+                  className="text-xs bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold h-7 px-2.5 shadow-md flex items-center gap-1"
+                >
+                  <Youtube className="w-3 h-3 text-rose-300" />
+                  <span>{isArabic ? 'تحويل فيديو لمقال 📝' : 'Video to Article 📝'}</span>
+                </Button>
                 {platform === 'My Personal Blog / WordPress' && (
                   <Button 
-                    size="sm"
+                    size="sm" 
                     onClick={() => setIsExportModalOpen(true)}
                     className="text-xs bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold h-7 px-2.5 shadow-md"
                   >
                     <Share2 className="w-3 h-3 mr-1" />
                     <span>{isArabic ? 'تصدير لـ CMS' : 'Export to CMS'}</span>
+                  </Button>
+                )}
+                {faqSchemaResult && faqSchemaResult.hasFaq && (
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={() => {
+                      navigator.clipboard.writeText(faqSchemaResult.scriptTag);
+                      setCopiedFaqSchema(true);
+                      setTimeout(() => setCopiedFaqSchema(false), 2000);
+                    }}
+                    className="text-xs bg-indigo-950/60 border-indigo-500/50 text-indigo-300 hover:bg-indigo-900/60 hover:text-white h-7 px-2.5 flex items-center gap-1 shadow-sm"
+                    title={isArabic ? "نسخ سكيمة الأسئلة الشائعة بصيغة JSON-LD" : "Copy FAQ Schema JSON-LD Script Tag"}
+                  >
+                    {copiedFaqSchema ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-400" /> : <HelpCircle className="w-3.5 h-3.5 mr-1 text-amber-300" />}
+                    <span>{copiedFaqSchema ? (isArabic ? 'تم نسخ السكيمة!' : 'JSON-LD Copied!') : (isArabic ? 'نسخ FAQ Schema' : 'Copy FAQ Schema')}</span>
                   </Button>
                 )}
                 <Button 
@@ -2075,6 +2172,18 @@ CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING & HUMAN PASSING:
                   {copiedResult ? (isArabic ? 'تم النسخ!' : 'Copied!') : (isArabic ? 'نسخ الكل' : 'Copy All')}
                 </Button>
               </div>
+            ) : (
+              <Button 
+                size="sm"
+                onClick={() => {
+                  setScriptModalMode('video_to_article');
+                  setIsScriptModalOpen(true);
+                }}
+                className="text-xs bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold h-7 px-2.5 shadow-md flex items-center gap-1"
+              >
+                <Youtube className="w-3 h-3 text-rose-200" />
+                <span>{isArabic ? 'تحويل فيديو يوتيوب لمقال 🎬' : 'Convert Video URL to Article 🎬'}</span>
+              </Button>
             )}
           </div>
           <div 
@@ -2175,6 +2284,118 @@ CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING & HUMAN PASSING:
             </div>
           )}
         </Card>
+
+        {/* Dedicated FAQ Schema Card in ReviewerSection */}
+        {faqSchemaResult && faqSchemaResult.hasFaq && (
+          <Card className="bg-slate-900/80 border-indigo-500/40 overflow-hidden shadow-2xl p-0 mt-4 relative md:col-span-2">
+            <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-indigo-500 to-purple-600 shadow-[0_0_15px_rgba(99,102,241,0.5)]"></div>
+            <div className="p-5 flex flex-col gap-4">
+              <div className="flex flex-wrap justify-between items-center gap-3">
+                <div className="flex items-center gap-2 text-indigo-400">
+                  <HelpCircle className="w-5 h-5 text-indigo-400" />
+                  <h3 className="font-semibold text-lg text-slate-100">
+                    {isArabic ? 'سكيمة الأسئلة الشائعة (FAQ Schema JSON-LD)' : 'FAQ Schema JSON-LD'}
+                  </h3>
+                  <span className="text-xs bg-indigo-500/20 text-indigo-300 px-2.5 py-0.5 rounded-full border border-indigo-500/30 font-medium flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-amber-300" />
+                    <span>{isArabic ? 'مجهز لمقتطفات جوجل (Rich Snippets)' : 'Google Rich Snippet Ready'}</span>
+                  </span>
+                  <span className="text-xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded border border-slate-700 font-mono">
+                    {faqSchemaResult.faqs.length} {isArabic ? 'أسئلة معتمدة' : 'Verified Questions'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <a
+                    href="https://search.google.com/test/rich-results"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-indigo-300 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
+                  >
+                    <span>{isArabic ? 'فحص النتائج المنسقة' : 'Test Rich Results'}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(faqSchemaResult.schemaJson);
+                      setCopiedRawJson(true);
+                      setTimeout(() => setCopiedRawJson(false), 2000);
+                    }}
+                    className="text-xs border-indigo-500/40 hover:bg-indigo-950/50 text-indigo-300 h-8 px-3 flex items-center gap-1.5"
+                  >
+                    {copiedRawJson ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-indigo-300" />}
+                    <span>{copiedRawJson ? (isArabic ? 'تم نسخ JSON!' : 'JSON Copied!') : (isArabic ? 'نسخ JSON الخام' : 'Copy Raw JSON')}</span>
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(faqSchemaResult.scriptTag);
+                      setCopiedFaqSchema(true);
+                      setTimeout(() => setCopiedFaqSchema(false), 2000);
+                    }}
+                    className="text-xs border-indigo-500/50 hover:bg-indigo-900/40 text-indigo-300 h-8 px-3 flex items-center gap-1.5"
+                  >
+                    {copiedFaqSchema ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedFaqSchema ? (isArabic ? 'تم نسخ السكيمة!' : 'JSON-LD Copied!') : (isArabic ? 'نسخ وسم JSON-LD' : 'Copy JSON-LD Tag')}</span>
+                  </Button>
+                </div>
+              </div>
+
+              {/* Google SERP Interactive Accordion Preview */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+                <div className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold flex items-center justify-between">
+                  <span>{isArabic ? 'معاينة المقتطفات في بحث جوجل (Google SERP FAQ Accordion)' : 'Google Search FAQ Rich Snippet Preview'}</span>
+                  <span className="text-emerald-400 text-[10px] font-mono">Schema.org/FAQPage Validated ✓</span>
+                </div>
+
+                <div className="space-y-1.5 pt-1">
+                  {faqSchemaResult.faqs.map((faq, idx) => (
+                    <div key={idx} className="border border-slate-800 rounded-lg overflow-hidden bg-slate-900/60">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedFaqIndex(expandedFaqIndex === idx ? null : idx)}
+                        className="w-full p-2.5 text-left text-xs font-medium text-slate-200 hover:text-indigo-300 flex items-center justify-between gap-2 transition-colors"
+                      >
+                        <span className="truncate">{faq.question}</span>
+                        <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${expandedFaqIndex === idx ? 'rotate-180 text-indigo-400' : ''}`} />
+                      </button>
+                      {expandedFaqIndex === idx && (
+                        <div className="p-2.5 pt-0 text-[11px] text-slate-400 border-t border-slate-800/60 bg-slate-950/40 leading-relaxed font-sans">
+                          {faq.answer}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Formatted Code Block with Copy Button */}
+              <div className="relative group/code">
+                <pre className="text-slate-300 text-xs leading-relaxed border border-slate-800 bg-slate-950 p-3.5 rounded-lg overflow-x-auto max-h-48 font-mono custom-scrollbar">
+                  {faqSchemaResult.scriptTag}
+                </pre>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    navigator.clipboard.writeText(faqSchemaResult.scriptTag);
+                    setCopiedFaqSchema(true);
+                    setTimeout(() => setCopiedFaqSchema(false), 2000);
+                  }}
+                  className="absolute top-2 right-2 text-[11px] h-7 px-2.5 bg-slate-900/90 border border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-800 shadow-md flex items-center gap-1"
+                >
+                  {copiedFaqSchema ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedFaqSchema ? (isArabic ? 'تم النسخ!' : 'Copied!') : (isArabic ? 'نسخ الكود' : 'Copy Code')}</span>
+                </Button>
+              </div>
+            </div>
+          </Card>
+        )}
       </div>
 
       <ExportSyncModal
@@ -2191,6 +2412,16 @@ CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING & HUMAN PASSING:
         primaryKeyword={campaignData?.primaryKeyword || productUrl || ''}
         niche={campaignData?.niche || 'General'}
         affiliateUrl={affiliateUrl}
+        initialMode={scriptModalMode}
+        onArticleGenerated={(newArticle, kw) => {
+          setResult(newArticle);
+          if (kw) setProductUrl(kw);
+          setIsScriptModalOpen(false);
+          saveCampaignArticle(
+            { rawText: newArticle, parts: [{ type: 'text', content: newArticle }] },
+            { primaryKeyword: kw || campaignData?.primaryKeyword || 'Product' }
+          );
+        }}
       />
     </div>
   );
@@ -4432,8 +4663,16 @@ function ReviewerSection({
   const [copied, setCopied] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isScriptModalOpen, setIsScriptModalOpen] = useState(false);
+  const [scriptModalMode, setScriptModalMode] = useState<'article_to_script' | 'video_to_article'>('article_to_script');
   const [metaDescription, setMetaDescription] = useState(campaignBundle?.article?.metaDescription || '');
   const [copiedMeta, setCopiedMeta] = useState(false);
+  const [faqSchemaResult, setFaqSchemaResult] = useState<FAQSchemaResult | null>(() => {
+    const raw = initialArticle || campaignBundle?.article?.rawText || '';
+    return raw ? parseFaqsAndSchema(raw) : null;
+  });
+  const [copiedFaqSchema, setCopiedFaqSchema] = useState(false);
+  const [copiedRawJson, setCopiedRawJson] = useState(false);
+  const [expandedFaqIndex, setExpandedFaqIndex] = useState<number | null>(null);
 
   const parseMarkdownParts = useCallback((text: string, currentKeyword: string = '', currentNiche: string = '') => {
     if (!text) return [];
@@ -4478,6 +4717,7 @@ function ReviewerSection({
       if (initialArticle && initialArticle !== lastInitialArticleRef.current) {
         lastInitialArticleRef.current = initialArticle;
         setArticleParts(parseMarkdownParts(initialArticle, campaignData?.primaryKeyword || productUrl, campaignData?.niche || niche));
+        setFaqSchemaResult(parseFaqsAndSchema(initialArticle));
       } else if (!initialArticle && campaignBundle?.article && articleParts.length === 0) {
         if (campaignBundle.article.parts && campaignBundle.article.parts.length > 0) {
           setArticleParts(campaignBundle.article.parts);
@@ -4487,17 +4727,21 @@ function ReviewerSection({
         if (campaignBundle.article.metaDescription) {
           setMetaDescription(campaignBundle.article.metaDescription);
         }
+        if (campaignBundle.article.rawText) {
+          setFaqSchemaResult(parseFaqsAndSchema(campaignBundle.article.rawText));
+        }
       }
     });
   }, [campaignBundle, initialArticle, campaignData?.primaryKeyword, campaignData?.niche, productUrl, niche, articleParts.length, parseMarkdownParts]);
 
   const getFormattedArticleText = useCallback(() => {
-    return articleParts.map(p => {
+    const raw = articleParts.map(p => {
       if (p.type === 'image') {
         return `<p dir="ltr" style="text-align: left;"><img src="${p.content}" alt="${p.alt || 'Descriptive keyword for SEO'}" /></p>`;
       }
       return p.content;
     }).join('\n\n');
+    return ensureFaqSchemaInMarkdown(raw);
   }, [articleParts]);
 
   const handleCopy = () => {
@@ -4506,6 +4750,12 @@ function ReviewerSection({
     // Ensure all links open in new tab and have SEO rel attributes
     htmlContent = htmlContent.replace(/<a /g, '<a target="_blank" rel="noopener nofollow" ');
     
+    // Ensure FAQ Schema script tag is included in htmlContent
+    const faqData = parseFaqsAndSchema(text);
+    if (faqData.hasFaq && !htmlContent.includes('application/ld+json')) {
+      htmlContent += `\n${faqData.scriptTag}`;
+    }
+
     // Fallback title if there's no H1 at the very top (though prompt enforces it)
     let finalHtml = htmlContent;
     if (!htmlContent.toLowerCase().includes('<h1')) {
@@ -4623,6 +4873,7 @@ CRITICAL MANDATORY DIRECTIVES FOR SEARCH RANKING, HUMAN PASSING, AND GOOGLE EEAT
    - Insert EXACTLY TWO image placeholders formatted as "[IMAGE_1]" and "[IMAGE_2]" interspersed between major sections.
 
 ${lengthRule}
+${FAQ_SCHEMA_PROMPT_DIRECTIVE}
 ${metaDescriptionDirective}
 `;
       } else if (mode === 'rewriter') {
@@ -4659,6 +4910,7 @@ CRITICAL REWRITING DIRECTIVES:
    - Embed affiliate link (${affiliateLinkText}) strictly 3 to 4 times across the entire article in natural spots. DO NOT hyper-link every paragraph to prevent Google spam penalties.
    - Keep image placeholders like [IMAGE_1] and [IMAGE_2].
 
+${FAQ_SCHEMA_PROMPT_DIRECTIVE}
 ${metaDescriptionDirective}
 `;
       } else if (mode === 'forum') {
@@ -4742,6 +4994,11 @@ Return the FULL, EXPANDED Markdown article. DO NOT include conversational wrappe
         }
       }
       setMetaDescription(metaDesc);
+
+      // Ensure valid Schema.org FAQPage JSON-LD is embedded in the markdown output
+      text = ensureFaqSchemaInMarkdown(text);
+      const parsedFaqData = parseFaqsAndSchema(text);
+      setFaqSchemaResult(parsedFaqData);
 
       const parts = parseMarkdownParts(text, productUrl || campaignData?.primaryKeyword, niche);
       setArticleParts(parts);
@@ -4927,19 +5184,45 @@ Return the FULL, EXPANDED Markdown article. DO NOT include conversational wrappe
           <Button className="w-full mt-4 bg-indigo-600 hover:bg-indigo-700 font-semibold" onClick={generateArticle} disabled={loading}>
             {loading ? 'Generating...' : (mode === 'review' ? 'Generate Human-Like Article' : mode === 'rewriter' ? 'Rewrite & Humanize' : 'Generate Smart Answer')}
           </Button>
+
+          <Button 
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setScriptModalMode('video_to_article');
+              setIsScriptModalOpen(true);
+            }}
+            className="w-full mt-2.5 border-rose-500/40 text-rose-300 hover:bg-rose-950/40 text-xs font-semibold h-9 flex items-center justify-center gap-1.5"
+          >
+            <Youtube className="w-3.5 h-3.5 text-rose-400" />
+            <span>{language === 'ar' ? 'تحويل فيديو يوتيوب إلى مقال متصدر 🎬' : 'Convert YouTube Video to Article 🎬'}</span>
+          </Button>
         </Card>
 
         <Card className="p-6 col-span-1 lg:col-span-2 bg-slate-900 border-slate-800 min-h-[600px] flex flex-col">
           <div className="flex flex-wrap justify-between items-center gap-2 mb-4 pb-2 border-b border-slate-800">
             <h3 className="font-semibold text-slate-100">Generated Content Preview</h3>
-            {articleParts.length > 0 && (
+            {articleParts.length > 0 ? (
               <div className="flex items-center gap-2 flex-wrap">
                 <Button 
-                  onClick={() => setIsScriptModalOpen(true)}
+                  onClick={() => {
+                    setScriptModalMode('article_to_script');
+                    setIsScriptModalOpen(true);
+                  }}
                   className="text-xs bg-gradient-to-r from-rose-600 via-purple-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 text-white font-bold shadow-lg shadow-rose-500/20 h-8 px-3 flex items-center gap-1.5"
                 >
                   <Video className="w-3.5 h-3.5 text-rose-200" />
                   <span>{language === 'ar' ? 'تحويل المقال إلى سكريبت فيديو 🎬' : 'Convert to Video Script 🎬'}</span>
+                </Button>
+                <Button 
+                  onClick={() => {
+                    setScriptModalMode('video_to_article');
+                    setIsScriptModalOpen(true);
+                  }}
+                  className="text-xs bg-gradient-to-r from-indigo-600 via-purple-600 to-rose-600 hover:from-indigo-500 hover:to-rose-500 text-white font-bold shadow-lg shadow-purple-500/20 h-8 px-3 flex items-center gap-1.5"
+                >
+                  <Youtube className="w-3.5 h-3.5 text-rose-300" />
+                  <span>{language === 'ar' ? 'تحويل فيديو يوتيوب إلى مقال 📝' : 'Convert Video URL to Article 📝'}</span>
                 </Button>
                 <Button 
                   onClick={() => setIsExportModalOpen(true)}
@@ -4948,11 +5231,38 @@ Return the FULL, EXPANDED Markdown article. DO NOT include conversational wrappe
                   <Share2 className="w-3.5 h-3.5 mr-1.5" />
                   <span>{language === 'ar' ? 'تصدير ومزامنة مع CMS' : 'Export & Sync to CMS'}</span>
                 </Button>
+                {faqSchemaResult && faqSchemaResult.hasFaq && (
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={() => {
+                      navigator.clipboard.writeText(faqSchemaResult.scriptTag);
+                      setCopiedFaqSchema(true);
+                      setTimeout(() => setCopiedFaqSchema(false), 2000);
+                    }}
+                    className="text-xs bg-indigo-950/60 border-indigo-500/50 hover:bg-indigo-900/60 text-indigo-300 hover:text-white h-8 px-3 flex items-center gap-1.5 shadow-md"
+                    title={language === 'ar' ? "نسخ سكيمة الأسئلة الشائعة بصيغة JSON-LD" : "Copy FAQ Schema JSON-LD Script Tag"}
+                  >
+                    {copiedFaqSchema ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-400" /> : <HelpCircle className="w-3.5 h-3.5 mr-1 text-amber-300" />}
+                    <span>{copiedFaqSchema ? (language === 'ar' ? 'تم نسخ السكيمة!' : 'JSON-LD Copied!') : (language === 'ar' ? 'نسخ FAQ Schema' : 'Copy FAQ Schema')}</span>
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={handleCopy} className="text-xs border-slate-700 hover:bg-slate-800 text-slate-300 h-8 px-3">
                   {copied ? <Check className="w-3.5 h-3.5 mr-1.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1.5" />}
                   {copied ? (language === 'ar' ? 'تم نسخ HTML!' : 'HTML Copied!') : (language === 'ar' ? 'نسخ HTML' : 'Copy HTML')}
                 </Button>
               </div>
+            ) : (
+              <Button 
+                onClick={() => {
+                  setScriptModalMode('video_to_article');
+                  setIsScriptModalOpen(true);
+                }}
+                className="text-xs bg-gradient-to-r from-rose-600 via-purple-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 text-white font-bold shadow-md shadow-rose-500/20 h-8 px-3 flex items-center gap-1.5"
+              >
+                <Youtube className="w-3.5 h-3.5 text-rose-200" />
+                <span>{language === 'ar' ? 'تحويل فيديو يوتيوب إلى مقال 📝' : 'Convert Video URL to Article 📝'}</span>
+              </Button>
             )}
           </div>
           {articleParts.length > 0 && (
@@ -5105,6 +5415,117 @@ Return the FULL, EXPANDED Markdown article. DO NOT include conversational wrappe
             </div>
           </Card>
         )}
+
+        {faqSchemaResult && faqSchemaResult.hasFaq && (
+          <Card className="bg-slate-900/60 border-indigo-500/40 overflow-hidden shadow-2xl p-0 animate-in fade-in slide-in-from-bottom-4 relative">
+            <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-indigo-500 to-purple-600 shadow-[0_0_15px_rgba(99,102,241,0.5)]"></div>
+            <div className="p-5 flex flex-col gap-4">
+              <div className="flex flex-wrap justify-between items-center gap-3">
+                <div className="flex items-center gap-2 text-indigo-400">
+                  <HelpCircle className="w-5 h-5 text-indigo-400" />
+                  <h3 className="font-semibold text-lg text-slate-100">
+                    {lang === 'ar' ? 'سكيمة الأسئلة الشائعة (FAQ Schema JSON-LD)' : 'FAQ Schema JSON-LD'}
+                  </h3>
+                  <span className="text-xs bg-indigo-500/20 text-indigo-300 px-2.5 py-0.5 rounded-full border border-indigo-500/30 font-medium flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-amber-300" />
+                    <span>{lang === 'ar' ? 'مجهز لمقتطفات جوجل (Rich Snippets)' : 'Google Rich Snippet Ready'}</span>
+                  </span>
+                  <span className="text-xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded border border-slate-700 font-mono">
+                    {faqSchemaResult.faqs.length} {lang === 'ar' ? 'أسئلة' : 'Questions'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <a
+                    href="https://search.google.com/test/rich-results"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-indigo-300 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
+                  >
+                    <span>{lang === 'ar' ? 'فحص النتائج المنسقة' : 'Test Rich Results'}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(faqSchemaResult.schemaJson);
+                      setCopiedRawJson(true);
+                      setTimeout(() => setCopiedRawJson(false), 2000);
+                    }}
+                    className="text-xs border-indigo-500/40 hover:bg-indigo-950/50 text-indigo-300 h-8 px-3 flex items-center gap-1.5"
+                  >
+                    {copiedRawJson ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-indigo-300" />}
+                    <span>{copiedRawJson ? (lang === 'ar' ? 'تم نسخ JSON!' : 'JSON Copied!') : (lang === 'ar' ? 'نسخ JSON الخام' : 'Copy Raw JSON')}</span>
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(faqSchemaResult.scriptTag);
+                      setCopiedFaqSchema(true);
+                      setTimeout(() => setCopiedFaqSchema(false), 2000);
+                    }}
+                    className="text-xs border-indigo-500/50 hover:bg-indigo-900/40 text-indigo-300 h-8 px-3 flex items-center gap-1.5"
+                  >
+                    {copiedFaqSchema ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedFaqSchema ? (lang === 'ar' ? 'تم نسخ السكيمة!' : 'JSON-LD Copied!') : (lang === 'ar' ? 'نسخ وسم JSON-LD' : 'Copy JSON-LD Tag')}</span>
+                  </Button>
+                </div>
+              </div>
+
+              {/* Google SERP Interactive Accordion Preview */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+                <div className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold flex items-center justify-between">
+                  <span>{lang === 'ar' ? 'معاينة المقتطفات في بحث جوجل (Google SERP FAQ Accordion)' : 'Google Search FAQ Rich Snippet Preview'}</span>
+                  <span className="text-emerald-400 text-[10px] font-mono">Schema.org/FAQPage Validated ✓</span>
+                </div>
+
+                <div className="space-y-1.5 pt-1">
+                  {faqSchemaResult.faqs.map((faq, idx) => (
+                    <div key={idx} className="border border-slate-800 rounded-lg overflow-hidden bg-slate-900/60">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedFaqIndex(expandedFaqIndex === idx ? null : idx)}
+                        className="w-full p-2.5 text-left text-xs font-medium text-slate-200 hover:text-indigo-300 flex items-center justify-between gap-2 transition-colors"
+                      >
+                        <span className="truncate">{faq.question}</span>
+                        <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${expandedFaqIndex === idx ? 'rotate-180 text-indigo-400' : ''}`} />
+                      </button>
+                      {expandedFaqIndex === idx && (
+                        <div className="p-2.5 pt-0 text-[11px] text-slate-400 border-t border-slate-800/60 bg-slate-950/40 leading-relaxed font-sans">
+                          {faq.answer}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Formatted Code Block with Copy Button */}
+              <div className="relative group/code">
+                <pre className="text-slate-300 text-xs leading-relaxed border border-slate-800 bg-slate-950 p-3.5 rounded-lg overflow-x-auto max-h-48 font-mono custom-scrollbar">
+                  {faqSchemaResult.scriptTag}
+                </pre>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    navigator.clipboard.writeText(faqSchemaResult.scriptTag);
+                    setCopiedFaqSchema(true);
+                    setTimeout(() => setCopiedFaqSchema(false), 2000);
+                  }}
+                  className="absolute top-2 right-2 text-[11px] h-7 px-2.5 bg-slate-900/90 border border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-800 shadow-md flex items-center gap-1"
+                >
+                  {copiedFaqSchema ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedFaqSchema ? (lang === 'ar' ? 'تم النسخ!' : 'Copied!') : (lang === 'ar' ? 'نسخ الكود' : 'Copy Code')}</span>
+                </Button>
+              </div>
+            </div>
+          </Card>
+        )}
       </div>
 
       <ExportSyncModal
@@ -5127,6 +5548,26 @@ Return the FULL, EXPANDED Markdown article. DO NOT include conversational wrappe
         primaryKeyword={productUrl || campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || 'Product Review'}
         niche={niche}
         affiliateUrl={targetUrl}
+        initialMode={scriptModalMode}
+        onArticleGenerated={(articleMarkdown, kw) => {
+          const kwToUse = kw || productUrl || 'Product Review';
+          if (kw) setProductUrl(kw);
+          const withFaqSchema = ensureFaqSchemaInMarkdown(articleMarkdown);
+          const parsed = parseMarkdownParts(withFaqSchema, kwToUse, niche);
+          setArticleParts(parsed);
+          setFaqSchemaResult(parseFaqsAndSchema(withFaqSchema));
+          setIsScriptModalOpen(false);
+          saveCampaignArticle(
+            { 
+              rawText: withFaqSchema, 
+              parts: parsed, 
+              targetUrl, 
+              productUrl: kwToUse,
+              metaDescription: metaDescription 
+            },
+            { primaryKeyword: kwToUse, niche }
+          );
+        }}
       />
     </div>
   );

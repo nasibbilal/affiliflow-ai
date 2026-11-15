@@ -10,7 +10,6 @@ export function useIsMobile() {
     const onChange = () => {
       setIsMobile(mql.matches)
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsMobile(mql.matches)
     mql.addEventListener("change", onChange)
     return () => mql.removeEventListener("change", onChange)
