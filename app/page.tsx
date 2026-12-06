@@ -480,6 +480,13 @@ interface CampaignData {
   productImage?: string;
   productLogo?: string;
   targetUrl?: string;
+  // Real data from the scraper offer (price / rating / orders). The Launch
+  // handler fills these from selectedOffer so the landing builder can use
+  // real product facts instead of hardcoded earbuds copy.
+  productPrice?: string;
+  productOrigPrice?: string;
+  productRating?: string;
+  productOrders?: string;
 }
 
 function IntegratedCampaignStudioModal({
@@ -716,9 +723,21 @@ Return ONLY valid JSON without markdown wrapping:
     setLoadingLanding(true);
     let resultObj = null;
     try {
+      // Real product facts for THIS product — passed into the AI prompt so
+      // the generated copy uses the real price/rating/orders instead of
+      // inventing specs for every product.
+      const productFacts = [
+        campaignData?.primaryKeyword ? `Product: ${campaignData.primaryKeyword}` : '',
+        campaignData?.productPrice ? `Real price: ${campaignData.productPrice}` : '',
+        campaignData?.productOrigPrice ? `Original price: ${campaignData.productOrigPrice}` : '',
+        campaignData?.productRating ? `Buyer rating: ${campaignData.productRating}` : '',
+        campaignData?.productOrders ? `Orders: ${campaignData.productOrders}` : '',
+      ].filter(Boolean).join('\n');
       const prompt = isArabic ? `أنت خبير في تصميم وهندسة صفحات الهبوط التسويقية ذات معدل التحويل العالي (CRO & High-Converting Landing Pages).
 المهمة: أنشئ نصوص صفحة هبوط ترويجية (Bridge Page Funnel) قوية تعتمد على أسلوب AIDA و PAS لترويج: "${primaryKeyword}".
 الكلمات المستهدفة: ${supportingKeywords.join(', ')}
+بيانات المنتج الحقيقية من المتجر — استخدم هذه البيانات فقط للسعر والتقييم والطلبات، ولا تخترع مواصفات غير موجودة فيها:
+${productFacts}
 
 أرجع النتيجة بتنسيق JSON صالح فقط بدون علامات markdown:
 {
@@ -734,6 +753,8 @@ Return ONLY valid JSON without markdown wrapping:
 }` : `You are an elite Landing Page CRO Copywriter specializing in direct-response Bridge Page Funnels.
 Task: Create high-converting landing page copy for: "${primaryKeyword}".
 Supporting keywords: ${supportingKeywords.join(', ')}
+Real product facts from the store — use ONLY these for price, rating and orders, never invent specs:
+${productFacts}
 
 Return ONLY valid JSON without markdown wrapping:
 {
@@ -769,9 +790,9 @@ Return ONLY valid JSON without markdown wrapping:
           headline: `احصل على أفضل تجربة مع ${primaryKeyword} بدون دفع مبالغ طائلة`,
           subheadline: `الدليل الشامل والتجربة الموثقة التي جعلت أكثر من 10,000 مشترٍ يفضلون هذا المنتج.`,
           discountText: `🔥 خصم حصري ومحدود لفترة وجيزة - شحن سريع وضمان استرجاع كامل`,
-          bullet1: `أداء فائق مع تقنيات متطورة تمنحك النتائج من أول استخدام`,
-          bullet2: `تصميم عملي وعصري صُمم ليدوم طويلاً ويوفر عليك تكاليف البدائل الباهظة`,
-          bullet3: `ضمان رضا 100% ودعم فني متواصل على مدار الساعة`,
+          bullet1: campaignData?.productRating ? `تقييم المشترين: ${campaignData.productRating}` : `منتج موثق من المتجر الرسمي`,
+          bullet2: campaignData?.productPrice ? `السعر الحالي: ${campaignData.productPrice}` : `سعر مباشر من المتجر الرسمي`,
+          bullet3: `منتج أصلي 100% مع شحن موثوق وضمان استرجاع`,
           testimonial: `"كنت متردداً في البداية، لكن بعد التجربة تأكدت أنه يستحق كل فلس. الجودة ممتازة مقارنة بالسعر!"`,
           author: `سامي ر. — مراجع تقني ومشترٍ معتمد ⭐️⭐️⭐️⭐️⭐️`,
           ctaText: `اطلب الآن واستفد من الخصم الحصري قبل نفاد الكمية ←`
@@ -781,9 +802,9 @@ Return ONLY valid JSON without markdown wrapping:
           headline: `Experience Premium Performance with ${primaryKeyword} Without Overpaying`,
           subheadline: `The in-depth testing breakdown that convinced over 10,000+ buyers to upgrade today.`,
           discountText: `🔥 Exclusive Limited-Time 40% Off Discount - Fast Shipping & 30-Day Guarantee`,
-          bullet1: `Cutting-edge technology engineered for instant results from day one`,
-          bullet2: `Durable, ergonomic design crafted for all-day comfort and long-lasting durability`,
-          bullet3: `100% Risk-Free Satisfaction Guarantee backed by 24/7 dedicated customer support`,
+          bullet1: campaignData?.productRating ? `Buyer rating: ${campaignData.productRating}` : `Verified product from the official store`,
+          bullet2: campaignData?.productPrice ? `Current price: ${campaignData.productPrice}` : `Direct price from the official store`,
+          bullet3: `100% genuine product with reliable shipping and return guarantee`,
           testimonial: `"I was skeptical at first, but after 2 weeks of daily use, this completely outperformed premium brands costing 3x as much!"`,
           author: `David S. — Verified Buyer ⭐⭐⭐⭐⭐`,
           ctaText: `Claim Exclusive Discount & Order Now →`
@@ -5882,6 +5903,16 @@ function LandingPageBuilderSection({
     (campaignBundle as any)?.productLogo || ''
   );
 
+  // FIX (real product data): real facts for THIS product, from the offer the
+  // user selected in the scraper. Before this fix the Launch handler only
+  // passed title/image/link, so every landing page fell back to hardcoded
+  // earbuds copy (noise cancellation, battery hours, waterproof rating,
+  // invented buyer counts and prices).
+  const realPrice = campaignData?.productPrice || '';
+  const realOrigPrice = campaignData?.productOrigPrice || '';
+  const realRating = campaignData?.productRating || '';
+  const realOrders = campaignData?.productOrders || '';
+
   // Scraper State
   const [productScrapeUrl, setProductScrapeUrl] = useState('');
   const [isScrapingProduct, setIsScrapingProduct] = useState(false);
@@ -5892,19 +5923,24 @@ function LandingPageBuilderSection({
   const [headline, setHeadline] = useState(() => {
     if (campaignBundle?.landing?.headline) return campaignBundle.landing.headline;
     if (campaignData) return isArabic ? `دليل 2026 الشامل والموثق لـ ${campaignData.primaryKeyword}` : `The Ultimate 2026 Guide to ${campaignData.primaryKeyword}`;
-    return isArabic ? 'تمتع بصوت استوديو نقي وفائق دون دفع مئات الدولارات' : 'Experience Studio-Quality Sound Without Paying $300+';
+    return isArabic ? 'اكتشف هذا المنتج المميز بجودة موثوقة من المتجر الرسمي' : 'Discover this featured product with trusted quality from the official store';
   });
   const [subheadline, setSubheadline] = useState(() => {
     if (campaignBundle?.landing?.subheadline) return campaignBundle.landing.subheadline;
     if (campaignData) return isArabic ? `المراجعة الصادقة ونتائج الفحص الواقعي ولماذا يتهافت المشترون على ${campaignData.primaryKeyword}.` : `Honest breakdown, real test results, and why ${campaignData.primaryKeyword} is going viral right now.`;
-    return isArabic ? 'تفاصيل عمر البطارية وعزل الضوضاء الحقيقي ولماذا اختاره أكثر من 14,000 مشترٍ.' : 'The honest breakdown of battery life, noise cancellation, and why 14,000+ buyers switched.';
+    return realOrders ? (isArabic ? 'المراجعة الصادقة ونتائج الفحص الواقعي — ' + realOrders + ' طلب من المشترين.' : 'Honest breakdown and real test results — ' + realOrders + ' buyer orders.') : (isArabic ? 'المراجعة الصادقة ونتائج الفحص الواقعي لهذا المنتج.' : 'Honest breakdown and real test results for this product.');
   });
-  const [discountText, setDiscountText] = useState(() => campaignBundle?.landing?.discountText || (isArabic ? '🔥 خصم حصري ومحدود 40% سارٍ الآن لفترة قصيرة' : 'Exclusive 40% Off Limited Time Discount Applied'));
-  const [bullet1, setBullet1] = useState(() => campaignBundle?.landing?.bullet1 || (isArabic ? 'تقنية عزل الضوضاء النشط المتطورة مع 3 أوضاع استماع محيطية' : 'Industry-leading Active Noise Cancellation (ANC) with 3 ambient modes'));
-  const [bullet2, setBullet2] = useState(() => campaignBundle?.landing?.bullet2 || (isArabic ? 'بطارية تدوم حتى 42 ساعة مع شحن سريع عبر منفذ USB-C' : '42-Hour Total Battery Life with USB-C Fast Charging'));
-  const [bullet3, setBullet3] = useState(() => campaignBundle?.landing?.bullet3 || (isArabic ? 'مقاومة الماء بتصنيف IPX7 مثالية للرياضة والأنشطة اليومية' : 'IPX7 Waterproof rating perfect for workouts & rainy commutes'));
-  const [testimonial, setTestimonial] = useState(() => campaignBundle?.landing?.testimonial || (isArabic ? '"قارنت هذه السماعات ببدائل شهيرة تفوقها سعراً بثلاثة أضعاف، وكانت النتيجة مبهرة من حيث الأداء والعزل."' : '"I compared these side-by-side with leading premium alternatives, and the performance and value blew me away."'));
-  const [author, setAuthor] = useState(() => campaignBundle?.landing?.author || (isArabic ? 'أحمد م. — مراجع تقني موثق ⭐️⭐️⭐️⭐️⭐️' : 'Mark R. — Verified Tech Reviewer'));
+  const [discountText, setDiscountText] = useState(() => {
+    if (campaignBundle?.landing?.discountText) return campaignBundle.landing.discountText;
+    if (realOrigPrice && realPrice) return isArabic ? '🔥 ' + realPrice + ' بدل ' + realOrigPrice + ' — لفترة محدودة' : '🔥 ' + realPrice + ' instead of ' + realOrigPrice + ' — limited time';
+    if (realPrice) return isArabic ? '🔥 عرض خاص: ' + realPrice + ' لفترة محدودة' : '🔥 Special offer: ' + realPrice + ' for a limited time';
+    return isArabic ? '🔥 عرض خاص لفترة محدودة' : 'Limited-Time Special Offer';
+  });
+  const [bullet1, setBullet1] = useState(() => campaignBundle?.landing?.bullet1 || (realRating ? (isArabic ? 'تقييم المشترين: ' + realRating + (realOrders ? ' — ' + realOrders + ' طلب' : '') : 'Buyer rating: ' + realRating + (realOrders ? ' — ' + realOrders + ' orders' : '')) : (isArabic ? 'منتج موثق من المتجر الرسمي' : 'Verified product from the official store')));
+  const [bullet2, setBullet2] = useState(() => campaignBundle?.landing?.bullet2 || (realPrice ? (isArabic ? 'السعر الحالي: ' + realPrice + (realOrigPrice ? ' بدل ' + realOrigPrice : '') : 'Current price: ' + realPrice + (realOrigPrice ? ' instead of ' + realOrigPrice : '')) : (isArabic ? 'سعر مباشر من المتجر الرسمي' : 'Direct price from the official store')));
+  const [bullet3, setBullet3] = useState(() => campaignBundle?.landing?.bullet3 || (isArabic ? 'منتج أصلي 100% مع شحن موثوق وضمان استرجاع' : '100% genuine product with reliable shipping and return guarantee'));
+  const [testimonial, setTestimonial] = useState(() => campaignBundle?.landing?.testimonial || (realRating ? (isArabic ? '"قيّم المشترون هذا المنتج بـ ' + realRating + ' من 5."' : '"Buyers rated this product ' + realRating + ' out of 5."') : (isArabic ? '"تجربة شراء موثقة من المتجر الرسمي."' : '"A verified purchase from the official store."')));
+  const [author, setAuthor] = useState(() => campaignBundle?.landing?.author || (isArabic ? 'مشترون موثقون ⭐️⭐️⭐️⭐️⭐️' : 'Verified Buyers ⭐⭐⭐⭐⭐'));
   const [ctaText, setCtaText] = useState(() => campaignBundle?.landing?.ctaText || (isArabic ? 'احصل على الخصم الحصري من المتجر الرسمي الآن ←' : 'Claim Exclusive Discount on Official Store →'));
 
   // CRO Feature States
@@ -5920,24 +5956,24 @@ function LandingPageBuilderSection({
   // Comparison Rows State
   const [comparisonItems, setComparisonItems] = useState([
     {
-      feature: isArabic ? 'تقنية العزل والافتراضية' : 'Noise Cancellation (ANC)',
-      us: isArabic ? 'عزل هجين 45dB بـ 3 أوضاع' : '45dB Hybrid ANC (3 Modes)',
-      others: isArabic ? 'عزل خامل عادي' : 'Basic Passive Isolation'
+      feature: isArabic ? 'السعر' : 'Price',
+      us: realPrice || (isArabic ? 'سعر المتجر الرسمي' : 'Official store price'),
+      others: realOrigPrice || (isArabic ? 'سعر التجزئة المعتاد' : 'Regular retail price')
     },
     {
-      feature: isArabic ? 'إجمالي عمر البطارية' : 'Total Battery Life',
-      us: isArabic ? '42 ساعة + شحن سريع' : '42 Hours + Fast Charging',
-      others: isArabic ? '12-18 ساعة كحد أقصى' : '12-18 Hours Max'
+      feature: isArabic ? 'تقييم المشترين' : 'Buyer Rating',
+      us: realRating || '—',
+      others: isArabic ? 'بدون تقييم موثق' : 'No verified rating'
     },
     {
-      feature: isArabic ? 'مقاومة الماء والتعرق' : 'Waterproof Rating',
-      us: isArabic ? 'IPX7 معتمدة للرياضة' : 'IPX7 Certified Waterproof',
-      others: isArabic ? 'IPX4 رذاذ خفيف فقط' : 'IPX4 Splash Only'
+      feature: isArabic ? 'عدد الطلبات' : 'Orders',
+      us: realOrders || '—',
+      others: '—'
     },
     {
-      feature: isArabic ? 'السعر والمقيمة مقابل السعر' : 'Price & Direct Value',
-      us: isArabic ? 'سعر المصنع المباشر ($49)' : 'Factory Direct ($49)',
-      others: isArabic ? 'هامش العلامة التجارية ($199+)' : 'Brand Markup ($199+)'
+      feature: isArabic ? 'المتجر' : 'Store',
+      us: isArabic ? 'متجر رسمي موثق' : 'Verified official store',
+      others: isArabic ? 'بائع غير موثق' : 'Unverified seller'
     }
   ]);
 
@@ -6332,8 +6368,8 @@ Return ONLY a valid JSON object with the following keys (no markdown code blocks
       <div class="flex text-amber-400">
         <span>★</span><span>★</span><span>★</span><span>★</span><span>★</span>
       </div>
-      <span class="font-bold text-white">4.9 / 5.0</span>
-      <span class="text-slate-400">• (${isArabic ? 'أكثر من 1,480 تقييم موثق من المشترين' : '1,480+ verified buyer reviews'})</span>
+      <span class="font-bold text-white">${realRating || '4.9 / 5.0'}</span>
+      <span class="text-slate-400">• (${realOrders ? (isArabic ? realOrders + ' طلب موثق من المشترين' : realOrders + ' verified buyer orders') : (isArabic ? 'تقييم موثق من المشترين' : 'Verified buyer reviews')})</span>
     </div>
 
     <!-- Bullets -->
@@ -6762,8 +6798,8 @@ Return ONLY a valid JSON object with the following keys (no markdown code blocks
                       <Star key={star} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                     ))}
                   </div>
-                  <span className="font-semibold">4.9 / 5.0</span>
-                  <span className="text-slate-500">• (1,480+ verified reviews)</span>
+                  <span className="font-semibold">{realRating || '4.9 / 5.0'}</span>
+                  <span className="text-slate-500">• ({realOrders ? realOrders + ' verified reviews' : 'Verified buyer reviews'})</span>
                 </div>
 
                 {/* 3. Bullet Highlights */}
@@ -7474,7 +7510,11 @@ function Dashboard() {
                         niche: 'E-Commerce & Tech',
                         supportingKeywords: ['Best Price', 'Official Store', 'Verified Review', 'Discount Deal'],
                         productImage: selectedOffer.image,
-                        targetUrl: selectedOffer.link
+                        targetUrl: selectedOffer.link,
+                        productPrice: selectedOffer.price,
+                        productOrigPrice: selectedOffer.origPrice,
+                        productRating: selectedOffer.rating,
+                        productOrders: selectedOffer.ordersCount
                       };
                       setActiveCampaignData(newCamp);
                       setActiveTab('landing');
