@@ -84,8 +84,8 @@ Respond ONLY with the JSON array, no markdown backticks or commentary.`;
               price: item.price || "$19.99",
               origPrice: item.origPrice || "$39.99",
               commission: item.commission || "8.5%",
-              rating: item.rating || "⭐ 4.8 (2,400+ orders)",
-              ordersCount: item.ordersCount || "2,400+ orders",
+              rating: item.rating || "",
+              ordersCount: item.ordersCount || "",
               image: item.image || `https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80`,
               link: affiliateLink,
               isBestSeller: sort === 'VOLUME_DESC' || idx < 3
@@ -240,8 +240,8 @@ export async function POST(req: NextRequest) {
                     price: `$${parseFloat(salePrice).toFixed(2)}`,
                     origPrice: origPrice ? `$${parseFloat(origPrice).toFixed(2)}` : undefined,
                     commission: `${rate} ($${estEarning})`,
-                    rating: p.evaluate_rate ? `⭐ ${p.evaluate_rate}` : '⭐ 4.9',
-                    ordersCount: `${p.volume || '1,500+'} orders`,
+                    rating: p.evaluate_rate ? `⭐ ${p.evaluate_rate}` : '',
+                    ordersCount: p.volume ? `${p.volume} orders` : '',
                     image: p.product_main_image_url || 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80',
                     link: p.promotion_link || `https://s.click.aliexpress.com/deep_link.htm?tracking_id=${encodeURIComponent(tid)}&dl_target_url=${encodeURIComponent(directUrl)}`,
                     isBestSeller: true
@@ -366,8 +366,8 @@ Return ONLY a valid JSON object matching:
               price: parsed.price || '$24.99',
               origPrice: parsed.origPrice || '',
               commission: parsed.commission || '9.0% ($2.25)',
-              rating: parsed.rating || '⭐ 4.8 (1,500+ reviews)',
-              ordersCount: parsed.ordersCount || '1,500+ orders',
+              rating: parsed.rating || '',
+              ordersCount: parsed.ordersCount || '',
               image: extractedRealImage || parsed.image || (amzAsinMatch ? `https://images-na.ssl-images-amazon.com/images/P/${amzAsinMatch[1]}.01._SCLZZZZZZZ_.jpg` : 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80'),
               link: affLink,
               isBestSeller: true
@@ -451,25 +451,71 @@ Return ONLY a valid JSON object matching:
               apiResponseData.aliexpress_affiliate_hotproduct_query_response?.resp_result?.result?.products?.product || [];
 
             if (Array.isArray(items) && items.length > 0) {
+              // FIX: aliexpress.affiliate.product.query rarely returns
+              // evaluate_rate / volume, so the old code fell back to the
+              // same fake values for every product ('⭐ 4.8' / '1,200+
+              // orders') — that is why landing pages showed 4.8 / +1,200
+              // for a product whose real page shows 4.9 / 10,000+.
+              // Enrich with ONE productdetail.get call for all ids, which
+              // DOES return evaluate_rate and volume per product.
+              const detailById: Record<string, any> = {};
+              try {
+                const ids = items.map((it: any) => String(it.product_id)).filter(Boolean).join(',');
+                if (ids) {
+                  const dNow = new Date();
+                  const dPad = (n: number) => n.toString().padStart(2, '0');
+                  const dTimestamp = `${dNow.getFullYear()}-${dPad(dNow.getMonth() + 1)}-${dPad(dNow.getDate())} ${dPad(dNow.getHours())}:${dPad(dNow.getMinutes())}:${dPad(dNow.getSeconds())}`;
+                  const dParams: Record<string, string> = {
+                    app_key: aliAppKey.trim(),
+                    method: 'aliexpress.affiliate.productdetail.get',
+                    sign_method: 'md5',
+                    timestamp: dTimestamp,
+                    v: '2.0',
+                    product_ids: ids,
+                    target_currency: 'USD',
+                    target_language: language === 'en' ? 'EN' : 'AR',
+                    tracking_id: tid
+                  };
+                  dParams.sign = generateTopSignature(dParams, aliSecret.trim());
+                  const dRes = await fetch(`https://api-sg.aliexpress.com/sync?${new URLSearchParams(dParams).toString()}`);
+                  if (dRes.ok) {
+                    const dData = await dRes.json();
+                    const dProducts = dData?.aliexpress_affiliate_productdetail_get_response?.resp_result?.result?.products?.product || [];
+                    for (const dp of dProducts) detailById[String(dp.product_id)] = dp;
+                  }
+                }
+              } catch (e) {
+                console.warn('Product detail enrichment failed, using query values', e);
+              }
+
               const results = items.map((item: any) => {
-                const salePrice = item.target_sale_price || item.sale_price || '19.99';
-                const origPrice = item.target_original_price || item.original_price || '';
-                const commissionRate = item.commission_rate ? `${item.commission_rate}%` : '8.5%';
+                const det = detailById[String(item.product_id)] || {};
+                const salePrice = det.target_sale_price || det.sale_price || item.target_sale_price || item.sale_price || '19.99';
+                const origPrice = det.target_original_price || det.original_price || item.target_original_price || item.original_price || '';
+                const commissionRate = (det.commission_rate || item.commission_rate) ? `${det.commission_rate || item.commission_rate}%` : '8.5%';
                 const parsedRate = parseFloat(commissionRate) || 8.5;
                 const estEarning = ((parseFloat(salePrice) * parsedRate) / 100).toFixed(2);
-                const volume = item.volume || item.orders || '1,200+';
+                // Real per-product rating / orders only — never invent 4.8 / 1,200+.
+                const ratingVal = det.evaluate_rate || item.evaluate_rate || '';
+                const volumeVal = det.volume || item.volume || item.orders || '';
+                const saleNum = parseFloat(salePrice) || 0;
+                const origNum = parseFloat(origPrice) || 0;
+                const discountPct = origNum > saleNum && origNum > 0 ? Math.round((1 - saleNum / origNum) * 100) : 0;
 
                 return {
                   id: String(item.product_id || Math.floor(Math.random() * 10000000)),
-                  title: item.product_title || item.title || 'AliExpress Best Seller Item',
+                  title: det.product_title || item.product_title || item.title || 'AliExpress Best Seller Item',
                   price: `$${parseFloat(salePrice).toFixed(2)}`,
                   origPrice: origPrice ? `$${parseFloat(origPrice).toFixed(2)}` : undefined,
                   commission: `${commissionRate} ($${estEarning})`,
                   commissionRateNum: parsedRate,
-                  rating: item.evaluate_rate ? `⭐ ${item.evaluate_rate}` : '⭐ 4.8',
-                  ordersCount: `${volume} orders`,
-                  image: item.product_main_image_url || item.image_url || 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80',
-                  link: item.promotion_link || `https://s.click.aliexpress.com/deep_link.htm?tracking_id=${encodeURIComponent(tid)}&dl_target_url=${encodeURIComponent(`https://www.aliexpress.com/item/${item.product_id}.html`)}`,
+                  rating: ratingVal ? `⭐ ${ratingVal}` : '',
+                  ratingNum: ratingVal ? parseFloat(ratingVal) : null,
+                  ordersCount: volumeVal ? `${volumeVal} orders` : '',
+                  volumeNum: volumeVal ? parseFloat(String(volumeVal).replace(/[^0-9.]/g, '')) : null,
+                  discountPct,
+                  image: det.product_main_image_url || item.product_main_image_url || item.image_url || 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80',
+                  link: det.promotion_link || item.promotion_link || `https://s.click.aliexpress.com/deep_link.htm?tracking_id=${encodeURIComponent(tid)}&dl_target_url=${encodeURIComponent(`https://www.aliexpress.com/item/${item.product_id}.html`)}`,
                   isBestSeller: true
                 };
               });
