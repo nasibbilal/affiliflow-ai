@@ -653,11 +653,30 @@ ${FAQ_SCHEMA_PROMPT_DIRECTIVE}`;
     setLoadingVideo(true);
     let resultObj = null;
     try {
+      // FIX v4: real product facts for THIS product — passed into the video
+      // prompt so the script uses real price/rating/orders/models instead of
+      // inventing them (e.g. a model that does not exist yet).
+      const productFacts = [
+        campaignData?.primaryKeyword ? `Product: ${campaignData.primaryKeyword}` : '',
+        campaignData?.productPrice ? `Real price: ${campaignData.productPrice}` : '',
+        campaignData?.productOrigPrice ? `Original price: ${campaignData.productOrigPrice}` : '',
+        campaignData?.productRating ? `Buyer rating: ${campaignData.productRating}` : '',
+        campaignData?.productOrders ? `Orders: ${campaignData.productOrders}` : '',
+        campaignData?.targetUrl ? `Real affiliate link: ${campaignData.targetUrl}` : '',
+      ].filter(Boolean).join('\n');
       const prompt = isArabic ? `أنت خبير في خوارزميات الفيديو على منصات YouTube Shorts، TikTok، Instagram Reels، و Rumble.
 المهمة: ولد حزمة محتوى فيديو كاملة لتحقيق انتشار فيروسي (Viral Reach) ونسبة نقر عالية (High CTR) ونسبة مشاهدة حتى النهاية (High Retention) بناءً على:
 الكلمة المفتاحية الرئيسية: "${primaryKeyword}"
 الكلمات المفتاحية المساندة: ${supportingKeywords.join(', ')}
 المنصة المستهدفة: ${campaignData.platform || 'YouTube'}
+بيانات المنتج الحقيقية — استخدم هذه البيانات فقط للسعر والتقييم والطلبات والموديلات، ولا تخترع أي موديل أو سعر أو نسبة خصم غير موجودة فيها:
+${productFacts}
+
+قواعد صدق إلزامية:
+1. أغلق كل حلقة مفتوحة: إذا وعدتَ باختبار أو مفاجأة في منتصف السكريبت، يجب أن تظهر نتيجتها في المشهد الأخير قبل الدعوة للشراء.
+2. لا تدّعِ أنك جرّبت المنتج أو اختبرته لأسابيع ما لم تُعطَ هذه المعلومة.
+3. ممنوع الادعاءات المطلقة مثل "لن يتساقط أبداً" أو "حماية كاملة" — استخدم صيغة "مصمم ليحمي" و "يحافظ على فروه مع العناية".
+4. رابط الشراء هو رابط الأفلييت الحقيقي للمنتج فقط، ولا تكتب example.com أبداً.
 
 أرجع النتيجة بتنسيق JSON صالح فقط، بدون أي علامات markdown أو كتل برمجية، واستخدم البنية التالية بالضبط:
 {
@@ -670,6 +689,14 @@ Task: Generate a complete viral short-form video package optimized for high CTR 
 Primary Keyword: "${primaryKeyword}"
 Supporting Keywords: ${supportingKeywords.join(', ')}
 Target Platform: ${campaignData.platform || 'YouTube'}
+Real product facts — use ONLY these for price, rating, orders and models; never invent a model, price or discount:
+${productFacts}
+
+Mandatory honesty rules:
+1. Close every open loop: if you promise a test or a reveal mid-script, its result MUST appear in the final scene before the CTA.
+2. Never claim you tested the product for weeks unless that fact was given to you.
+3. No absolute claims like "never sheds" or "full protection" — use "designed to protect" and "keeps its fur with simple care".
+4. The buy link is the product's real affiliate link only — never write example.com.
 
 Return ONLY valid JSON without markdown wrapping:
 {
@@ -699,14 +726,14 @@ Return ONLY valid JSON without markdown wrapping:
         resultObj = {
           title: `🔥 سر ${primaryKeyword} الذي لا يخبرك به أحد في 2026!`,
           hook: `توقف عن إضاعة أموالك قبل أن تشاهد هذا الفيديو! 🛑`,
-          script: `[0:00-0:05] إذا كنت تبحث عن ${primaryKeyword}، فهذا الفيديو لك.\n[0:05-0:25] قمت بتجربته لأكثر من أسبوعين وهذه هي الحقيقة كاملة.\n[0:25-0:50] الأداء والبطارية وجودة التصنيع تجاوزت كل التوقعات مقارنة بالمنافسين.\n[0:50-1:00] الرابط مع الخصم الحصري في أول تعليق والوصف، لا تفوت العرض!`,
+          script: `[0:00-0:05] إذا كنت تبحث عن ${primaryKeyword}، فهذا الفيديو لك.\n[0:05-0:25] هذه أبرز النقاط التي يجب أن تعرفها قبل الشراء.\n[0:25-0:50] الأداء والبطارية وجودة التصنيع تجاوزت كل التوقعات مقارنة بالمنافسين.\n[0:50-1:00] الرابط مع الخصم الحصري في أول تعليق والوصف، لا تفوت العرض!`,
           description: `مراجعة وتجربة حقيقية لـ ${primaryKeyword}. اكتشف المميزات والعيوب وكيف تحصل على أفضل خصم.\n\n🔗 رابط العرض المباشر في أول تعليق.\n\n#${primaryKeyword.replace(/\s+/g, '_')} #مراجعات #عروض`
         };
       } else {
         resultObj = {
           title: `🔥 The Truth About ${primaryKeyword} Nobody Tells You in 2026!`,
           hook: `Stop wasting your money before watching this 60-second breakdown! 🛑`,
-          script: `[0:00-0:05] If you're considering ${primaryKeyword}، stop scrolling right now.\n[0:05-0:25] I tested it daily for 2 weeks and found 3 things you must know.\n[0:25-0:50] The performance, build quality, and real-world results completely outperformed alternatives.\n[0:50-1:00] Grab the limited-time discount via the link in my bio/description before it expires!`,
+          script: `[0:00-0:05] If you're considering ${primaryKeyword}، stop scrolling right now.\n[0:05-0:25] Here are 3 things you must know before buying.\n[0:25-0:50] The performance, build quality, and real-world results completely outperformed alternatives.\n[0:50-1:00] Grab the limited-time discount via the link in my bio/description before it expires!`,
           description: `Honest hands-on review and testing of ${primaryKeyword}. Discover features, real pros & cons, and secret discount link.\n\n🔗 Direct discounted link in the first comment / bio.\n\n#${primaryKeyword.replace(/\s+/g, '_')} #Review #TechDeals`
         };
       }
@@ -1928,7 +1955,7 @@ function AIContentSection({
       
       if (platform === 'My Personal Blog / WordPress') {
         const kwToUse = targetKeywords.trim() || prompt;
-        const affToUse = affiliateUrl.trim() || 'https://example.com/affiliate-link';
+        const affToUse = affiliateUrl.trim() || ''; // FIX v4: no fake link — empty beats example.com
 
         promptText = isArabic 
           ? `اكتب مقال مدونة شخصي متكامل باللغة العربية متوافق تماماً مع معايير محركات البحث (SEO) لمدونات ووردبريس.
@@ -3903,6 +3930,126 @@ The ultimate solution is here:
   });
 
   // Cinematic Prompts Presets
+  // --- FIX v5: UGC video styles — one detailed prompt per style, in both
+  // languages. The prompt sent to the AI is built from the style the user
+  // picks (ugcStyle) and from the program language (isArabic): Arabic UI
+  // language => the whole script is written in Arabic, English => English.
+  type UgcStyleKey = 'testimonial' | 'unboxing' | 'problem' | 'beforeAfter' | 'demo' | 'comparison' | 'viral' | 'lifestyle';
+  const [ugcStyle, setUgcStyle] = useState<UgcStyleKey>('testimonial');
+  const ugcStyles: Record<UgcStyleKey, { nameAr: string; nameEn: string; descAr: string; descEn: string; promptAr: string; promptEn: string }> = {
+    testimonial: {
+      nameAr: '🗣️ تجربة شخصية (Testimonial)',
+      nameEn: '🗣️ Personal Testimonial',
+      descAr: 'شخص حقيقي يحكي تجربته مع المنتج بصدق، كأنه يوصي صديقاً.',
+      descEn: 'A real person honestly shares their experience, like recommending it to a friend.',
+      promptAr: `أسلوب الفيديو: تجربة شخصية (UGC Testimonial) بصوت المتكلم بصيغة المتكلم، نبرة صادقة وعفوية كأنه يوصي صديقاً مقرباً، بدون مبالغة إعلانية.
+الخطاف (0-5 ثوانٍ): جملة شخصية صادمة من تجربته ("كنت متردداً قبل الشراء، لكن...").
+المشاهد: [0-5] الخطاف بوجه المتكلم وهو يمسك المنتج؛ [5-20] ما المشكلة التي كان يعاني منها قبل المنتج؛ [20-40] كيف استخدمه وما الذي لاحظه فعلاً (نتيجة ملموسة واحدة فقط، من بيانات المنتج الحقيقية)؛ [40-50] لمن يناسبه ولمن لا يناسبه بصدق؛ [50-60] دعوة شراء هادئة مع الرابط.
+النص على الشاشة: جملة واحدة قصيرة في كل مشهد تلخص ما يُقال. لا تدّعِ تجربة أسابيع ما لم تُعطَ هذه المعلومة.`,
+      promptEn: `Video style: personal UGC testimonial, first-person voice, honest and casual tone, like recommending the product to a close friend, no hype.
+Hook (0-5s): a personal, surprising line from their experience ("I was hesitant before buying, but...").
+Scenes: [0-5] hook, speaker on camera holding the product; [5-20] the problem they had before the product; [20-40] how they used it and one concrete result they actually noticed (from the real product facts only); [40-50] who it suits and who it does not, honestly; [50-60] calm CTA with the link.
+On-screen text: one short line per scene summarising what is said. Never claim weeks of testing unless that fact was given.`,
+    },
+    unboxing: {
+      nameAr: '📦 فتح العلبة (Unboxing)',
+      nameEn: '📦 Unboxing',
+      descAr: 'فتح العلبة أمام الكاميرا، واستعراض كل ما فيها قطعة قطعة.',
+      descEn: 'Open the box on camera and show everything inside, piece by piece.',
+      promptAr: `أسلوب الفيديو: فتح علبة (UGC Unboxing) — تصوير قريب لليدين والعلبة، إثارة وفضول، "ماذا يوجد داخل العلبة؟".
+الخطاف (0-5 ثوانٍ): "وصلني أخيراً! لنفتحه معاً ونرى هل يستحق سعره؟".
+المشاهد: [0-5] الخطاف مع العلبة مغلقة؛ [5-15] فتح العلبة وإخراج المنتج ببطء؛ [15-30] استعراض كل قطعة داخل العلبة (الملحقات، الكتيب، الكابل) مع اسم كل قطعة؛ [30-45] أول انطباع: الخامة والوزن والجودة باللمس والنظر؛ [45-60] الحكم النهائي بصراحة + دعوة شراء مع الرابط.
+النص على الشاشة: اسم كل قطعة عند ظهورها + السعر الحقيقي. لا تخترع ملحقات غير موجودة في بيانات المنتج.`,
+      promptEn: `Video style: UGC unboxing — close-up of hands and the box, curiosity and excitement, "what is inside the box?".
+Hook (0-5s): "It finally arrived! Let's open it together — is it worth the price?"
+Scenes: [0-5] hook with the sealed box; [5-15] slowly open the box and take the product out; [15-30] show every item inside (accessories, manual, cable) and name each one; [30-45] first impression: material, weight and build quality by touch and look; [45-60] honest final verdict + CTA with the link.
+On-screen text: name of each item as it appears + the real price. Never invent accessories that are not in the product facts.`,
+    },
+    problem: {
+      nameAr: '😖 مشكلة وحل (Problem & Solution)',
+      nameEn: '😖 Problem & Solution',
+      descAr: 'يبدأ بالألم الذي يعاني منه المشاهد، ثم يقدم المنتج كحل.',
+      descEn: 'Start with the viewer\u2019s pain, then present the product as the solution.',
+      promptAr: `أسلوب الفيديو: مشكلة وحل (PAS) — خطاف ألم قوي في أول 3 ثوانٍ يوقف التمرير.
+الخطاف (0-5 ثوانٍ): سؤال يخاطب الألم مباشرة ("هل مللت من...؟").
+المشاهد: [0-5] الخطاف؛ [5-20] تفاقم المشكلة: ماذا يخسر المشاهد كل يوم بسببها (وقت/مال/إحراج)؛ [20-40] الحل: المنتج يظهر وكيف يحل المشكلة خطوة بخطوة مع ميزة واحدة مميزة؛ [40-50] دليل اجتماعي: التقييم الحقيقي وعدد الطلبات من بيانات المنتج؛ [50-60] دعوة شراء عاجلة مع الرابط والخصم الحقيقي إن وُجد.
+قاعدة إلزامية: إذا وعدتَ باختبار أو نتيجة في منتصف الفيديو، أظهر نتيجتها في المشهد الأخير قبل الدعوة للشراء.`,
+      promptEn: `Video style: problem & solution (PAS) — a strong pain hook in the first 3 seconds that stops the scroll.
+Hook (0-5s): a question that speaks directly to the pain ("Are you tired of...?").
+Scenes: [0-5] hook; [5-20] agitate the problem: what the viewer loses every day because of it (time/money/embarrassment); [20-40] the solution: the product appears and solves the problem step by step, with one standout feature; [40-50] social proof: the real rating and order count from the product facts; [50-60] urgent CTA with the link and the real discount if one exists.
+Mandatory rule: if you promise a test or a result mid-video, show its result in the final scene before the CTA.`,
+    },
+    beforeAfter: {
+      nameAr: '🔄 قبل وبعد (Before & After)',
+      nameEn: '🔄 Before & After',
+      descAr: 'مقارنة واضحة بين الوضع قبل المنتج وبعده.',
+      descEn: 'A clear comparison between life before and after the product.',
+      promptAr: `أسلوب الفيديو: قبل وبعد (Before & After) — تباين بصري قوي بين الحالتين.
+الخطاف (0-5 ثوانٍ): لقطة "قبل" المحبطة أولاً ("هكذا كان وضعي قبل...").
+المشاهد: [0-5] حالة "قبل": المشكلة واضحة بصرياً؛ [5-15] لحظة التحول: إدخال المنتج؛ [15-40] حالة "بعد": النتيجة خطوة بخطوة مع لقطات مقارنة جنباً إلى جنب؛ [40-50] الفرق بالأرقام الحقيقية من بيانات المنتج فقط (السعر، التقييم)؛ [50-60] دعوة شراء مع الرابط.
+النص على الشاشة: كلمتا "قبل" و"بعد" ظاهرتان بوضوح في كل لقطة مقارنة. لا تخترع نتائج أو أرقاماً غير موجودة في بيانات المنتج.`,
+      promptEn: `Video style: before & after — a strong visual contrast between the two states.
+Hook (0-5s): the frustrating "before" shot first ("This is how it was before...").
+Scenes: [0-5] the "before" state, problem clearly visible; [5-15] the turning point: introducing the product; [15-40] the "after" state: the result step by step, with side-by-side comparison shots; [40-50] the difference, using only real numbers from the product facts (price, rating); [50-60] CTA with the link.
+On-screen text: the words "Before" and "After" clearly visible on every comparison shot. Never invent results or numbers that are not in the product facts.`,
+    },
+    demo: {
+      nameAr: '🎬 تجربة المنتج (Live Demo)',
+      nameEn: '🎬 Live Demo',
+      descAr: 'إظهار المنتج وهو يعمل فعلاً، خطوة بخطوة.',
+      descEn: 'Show the product actually working, step by step.',
+      promptAr: `أسلوب الفيديو: تجربة حية للمنتج (Live Demo) — الكاميرا تركز على المنتج وهو يعمل، وليس على المتكلم.
+الخطاف (0-5 ثوانٍ): "سأجربه أمامك الآن، بدون مونتاج".
+المشاهد: [0-5] الخطاف مع المنتج في اليد؛ [5-15] شرح سريع: ماذا يفعل المنتج وكيف يُشغَّل؛ [15-40] التجربة الحية خطوة بخطوة (3 خطوات كحد أقصى)، مع إظهار النتيجة في كل خطوة؛ [40-50] ملخص: أهم ميزتين فقط؛ [50-60] دعوة شراء مع الرابط.
+النص على الشاشة: رقم كل خطوة (خطوة 1، خطوة 2...) أثناء تنفيذها. لا تدّعِ نتيجة لم تُظهرها التجربة، ولا تعد بنتيجة في النهاية دون إظهارها.`,
+      promptEn: `Video style: live product demo — the camera stays on the product while it works, not on the speaker.
+Hook (0-5s): "I'll test it in front of you right now, no editing."
+Scenes: [0-5] hook, product in hand; [5-15] quick explanation: what the product does and how to use it; [15-40] the live demo step by step (max 3 steps), showing the result of each step; [40-50] summary: only the two most important features; [50-60] CTA with the link.
+On-screen text: the number of each step (Step 1, Step 2...) while it is performed. Never claim a result the demo did not show, and never promise a final result without showing it.`,
+    },
+    comparison: {
+      nameAr: '⚖️ مقارنة (Comparison)',
+      nameEn: '⚖️ Comparison',
+      descAr: 'المنتج مقابل البديل العادي أو المنافس، نقطة بنقطة.',
+      descEn: 'The product vs the ordinary alternative or a competitor, point by point.',
+      promptAr: `أسلوب الفيديو: مقارنة (Comparison) — المنتج مقابل البديل العادي، بإنصاف ووضوح.
+الخطاف (0-5 ثوانٍ): "هذا المنتج مقابل البديل الرخيص — الفرق سيفاجئك".
+المشاهد: [0-5] الخطاف مع المنتجين جنباً إلى جنب؛ [5-20] وجه المقارنة الأول (السعر أو الجودة)؛ [20-35] وجه المقارنة الثاني (الأداء أو التصميم)؛ [35-50] جدول المقارنة: 3 نقاط فقط، مع ذكر نقطة واحدة يتفوق فيها البديل بصدق إن وُجدت؛ [50-60] الخلاصة: لمن يستحق هذا المنتج + دعوة شراء مع الرابط.
+النص على الشاشة: جدول مقارنة بسيط (الميزة | هذا المنتج | البديل). استخدم فقط بيانات المنتج الحقيقية؛ لا تخترع مواصفات للمنافس.`,
+      promptEn: `Video style: comparison — the product vs the ordinary alternative, fair and clear.
+Hook (0-5s): "This product vs the cheap alternative — the difference will surprise you."
+Scenes: [0-5] hook with both products side by side; [5-20] first comparison point (price or quality); [20-35] second comparison point (performance or design); [35-50] comparison table: only 3 points, honestly naming one point where the alternative is better if there is one; [50-60] conclusion: who this product is worth it for + CTA with the link.
+On-screen text: a simple comparison table (Feature | This product | Alternative). Use only the real product facts; never invent specs for the competitor.`,
+    },
+    viral: {
+      nameAr: '🔥 ترند فيروسي (Viral Trend)',
+      nameEn: '🔥 Viral Trend',
+      descAr: 'أسلوب سريع وصادم يركب الترند، مناسب لريلز وتيك توك.',
+      descEn: 'Fast, punchy, trend-driven style for Reels and TikTok.',
+      promptAr: `أسلوب الفيديو: ترند فيروسي (Viral Trend) — إيقاع سريع، جمل قصيرة، قصات سريعة، مناسب لريلز وتيك توك.
+الخطاف (0-3 ثوانٍ): جملة صادمة أو سؤال استفزازي يوقف التمرير فوراً.
+المشاهد: [0-3] الخطاف؛ [3-15] 3 لقطات سريعة متتالية للمنتج من زوايا مختلفة؛ [15-30] الميزة الأقوى في جملة واحدة لا تُنسى؛ [30-45] رد فعل حقيقي أو نتيجة سريعة؛ [45-60] دعوة شراء قصيرة ومباشرة مع الرابط.
+النص على الشاشة: كلمات كبيرة وجريئة، جملة واحدة في كل لقطة. النبرة حماسية لكن بدون ادعاءات مطلقة مثل "الأفضل في العالم" أو "لن يتساقط أبداً".`,
+      promptEn: `Video style: viral trend — fast pace, short sentences, quick cuts, made for Reels and TikTok.
+Hook (0-3s): a shocking line or provocative question that stops the scroll instantly.
+Scenes: [0-3] hook; [3-15] 3 fast consecutive shots of the product from different angles; [15-30] the single strongest feature in one memorable line; [30-45] a genuine reaction or a quick result; [45-60] a short, direct CTA with the link.
+On-screen text: big bold words, one line per shot. Energetic tone, but no absolute claims like "the best in the world" or "never sheds".`,
+    },
+    lifestyle: {
+      nameAr: '☕ أسلوب حياة (Lifestyle)',
+      nameEn: '☕ Lifestyle',
+      descAr: 'المنتج جزء من يوم عادي جميل، بدون أن يبدو إعلاناً.',
+      descEn: 'The product as part of a beautiful ordinary day, without feeling like an ad.',
+      promptAr: `أسلوب الفيديو: أسلوب حياة (Lifestyle UGC) — المنتج يظهر بشكل طبيعي داخل يوم عادي، بدون أن يبدو إعلاناً مباشراً.
+الخطاف (0-5 ثوانٍ): مشهد يومي هادئ وجميل يظهر فيه المنتج بشكل طبيعي.
+المشاهد: [0-10] صباح أو لحظة يومية مع المنتج؛ [10-30] المنتج يُستخدم بشكل طبيعي أثناء نشاط يومي (عمل، قهوة، سفر)؛ [30-45] لحظة صغيرة تُظهر فائدته دون شرح طويل؛ [45-60] ذكر خفيف للمنتج والرابط كتوصية شخصية، وليس كإعلان.
+النص على الشاشة: قليل جداً، جملة واحدة أو اثنتان فقط طوال الفيديو. النبرة دافئة وهادئة، والبيع غير مباشر.`,
+      promptEn: `Video style: lifestyle UGC — the product appears naturally inside an ordinary day, without feeling like a direct ad.
+Hook (0-5s): a calm, beautiful everyday scene where the product appears naturally.
+Scenes: [0-10] a morning or everyday moment with the product; [10-30] the product used naturally during a daily activity (work, coffee, travel); [30-45] a small moment that shows its benefit without a long explanation; [45-60] a light mention of the product and the link as a personal recommendation, not an ad.
+On-screen text: very little — one or two lines in the whole video. Warm, calm tone, indirect selling.`,
+    },
+  };
   const [selectedPromptPreset, setSelectedPromptPreset] = useState<'oud' | 'skincare' | 'macro' | 'tech' | 'coffee' | 'jewelry'>('oud');
   const [copiedPromptKey, setCopiedPromptKey] = useState<string | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
@@ -3988,11 +4135,39 @@ The ultimate solution is here:
     setIsGeneratingPAS(true);
     const isArabic = language === 'ar';
     const targetProduct = campaignData?.primaryKeyword || productUrl || (isArabic ? 'المنتج المميز' : 'Featured Product');
-    
+    // FIX v4: same real product facts as generateVideo, so PAS scripts also
+    // stop inventing models, prices and discounts.
+    const productFacts = [
+      campaignData?.primaryKeyword ? `Product: ${campaignData.primaryKeyword}` : '',
+      campaignData?.productPrice ? `Real price: ${campaignData.productPrice}` : '',
+      campaignData?.productOrigPrice ? `Original price: ${campaignData.productOrigPrice}` : '',
+      campaignData?.productRating ? `Buyer rating: ${campaignData.productRating}` : '',
+      campaignData?.productOrders ? `Orders: ${campaignData.productOrders}` : '',
+      campaignData?.targetUrl ? `Real affiliate link: ${campaignData.targetUrl}` : '',
+    ].filter(Boolean).join('\n');
+
+    // FIX v5: the prompt sent to the AI is built from the UGC style the user
+    // picked above, in the program language (isArabic). Changing the style
+    // in the UI changes this prompt; changing the program language changes
+    // the whole script language (Arabic <-> English).
+    const ugc = ugcStyles[ugcStyle];
+    const ugcPrompt = isArabic ? ugc.promptAr : ugc.promptEn;
+    const ugcStyleName = isArabic ? ugc.nameAr : ugc.nameEn;
+
     try {
       const prompt = isArabic 
         ? `أنت خبير تسويق رقمي وصانع إعلانات فيروسية (Viral Ads Strategist) محترف في علم نفس المشتري وصيغ (PAS: Problem-Agitate-Solve) و (AIDA).
 المنتج المستهدف: "${targetProduct}".
+بيانات المنتج الحقيقية — استخدم هذه البيانات فقط، ولا تخترع موديلاً أو سعراً أو نسبة خصم:
+${productFacts}
+
+قواعد صدق إلزامية: أغلق كل حلقة مفتوحة بنتيجتها قبل الدعوة للشراء، ولا تدّعِ تجربة المنتج لأسابيع ما لم تُعطَ هذه المعلومة، وممنوع الادعاءات المطلقة مثل "لن يتساقط أبداً" أو "حماية كاملة"، ولا تكتب example.com أبداً — رابط الشراء هو رابط الأفلييت الحقيقي فقط.
+
+نوع فيديو UGC المختار: ${ugcStyleName}
+اتبع برومبت هذا النوع حرفياً — خطافه ومشاهده ونبرته ودعوته للشراء:
+${ugcPrompt}
+
+اكتب كل الحقول (problem و agitation و solution1 و solution2 و socialProof و cta و script و postAdCopy) باللغة العربية فقط، ولا تخلط أي كلمة إنجليزية إلا أسماء المنصات والمنتج.
 
 المطلوب:
 1. توليد خطاف جاذب للمشكلة (Problem Hook) يخاطب الألم المباشر للمشاهد ليوقفه عن التمرير في ريلز وتيك توك.
@@ -4016,6 +4191,16 @@ The ultimate solution is here:
 }`
         : `You are an elite Viral Ads Strategist & CRO Copywriter expert in PAS (Problem-Agitate-Solve) and AIDA frameworks.
 Target Product/Niche: "${targetProduct}".
+Real product facts — use ONLY these, never invent a model, price or discount:
+${productFacts}
+
+Mandatory honesty rules: close every open loop with its result before the CTA, never claim you tested the product for weeks unless given that fact, no absolute claims like "never sheds" or "full protection", and never write example.com — the buy link is the real affiliate link only.
+
+Selected UGC video style: ${ugcStyleName}
+Follow this style's prompt exactly — its hook, scenes, tone and CTA:
+${ugcPrompt}
+
+Write every field (problem, agitation, solution1, solution2, socialProof, cta, script, postAdCopy) in English only.
 
 Generate:
 1. Scroll-stopping Problem Hook addressing pain point directly.
@@ -4425,6 +4610,55 @@ Return ONLY pure valid JSON in native ENGLISH:
               </Button>
             </div>
 
+            {/* FIX v5: UGC video style selector — picking a style changes the
+                prompt below AND the prompt sent to the AI. The script language
+                follows the program language (Arabic <-> English). */}
+            <div className="p-4 rounded-xl bg-violet-950/40 border border-violet-500/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-violet-300 font-bold text-sm flex items-center gap-1">
+                  🎬 {isArabic ? 'نوع فيديو UGC' : 'UGC Video Style'}
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                  {isArabic ? 'لغة السكريبت: ' : 'Script language: '}{isArabic ? 'العربية' : 'English'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(Object.keys(ugcStyles) as UgcStyleKey[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setUgcStyle(key)}
+                    className={`p-2.5 rounded-lg border text-right transition-all ${
+                      ugcStyle === key
+                        ? 'bg-violet-600/30 border-violet-400 text-white shadow-sm'
+                        : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:border-violet-500/50'
+                    }`}
+                  >
+                    <span className="block text-xs font-bold">{isArabic ? ugcStyles[key].nameAr : ugcStyles[key].nameEn}</span>
+                    <span className="block text-[11px] text-slate-400 mt-0.5 leading-snug">{isArabic ? ugcStyles[key].descAr : ugcStyles[key].descEn}</span>
+                  </button>
+                ))}
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-semibold text-violet-300">
+                    {isArabic ? 'البرومبت الذي سيُرسل للذكاء الاصطناعي لهذا الخيار:' : 'Prompt that will be sent to the AI for this choice:'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyText(isArabic ? ugcStyles[ugcStyle].promptAr : ugcStyles[ugcStyle].promptEn, 'ugcPrompt')}
+                    className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center gap-1"
+                  >
+                    {copiedPromptKey === 'ugcPrompt' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                    {copiedPromptKey === 'ugcPrompt' ? (isArabic ? 'تم النسخ!' : 'Copied!') : (isArabic ? 'نسخ البرومبت' : 'Copy prompt')}
+                  </button>
+                </div>
+                <pre className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 text-[11px] whitespace-pre-wrap leading-relaxed max-h-[180px] overflow-y-auto">
+                  {isArabic ? ugcStyles[ugcStyle].promptAr : ugcStyles[ugcStyle].promptEn}
+                </pre>
+              </div>
+            </div>
+
             {/* PAS Breakdown Cards */}
             <div className="space-y-3 text-xs">
               <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 space-y-1">
@@ -4811,7 +5045,7 @@ The meta description MUST:
 
       let prompt = '';
       const languageText = lang === 'ar' ? 'Arabic' : 'English';
-      const affiliateLinkText = (targetUrl && targetUrl.trim()) ? targetUrl.trim() : 'https://example.com/affiliate-offer';
+      const affiliateLinkText = (targetUrl && targetUrl.trim()) ? targetUrl.trim() : ''; // FIX v4: no fake link — empty beats example.com
       const keywordsList = (targetKeywords && targetKeywords.trim()) ? targetKeywords.trim() : (productUrl || 'Product Review');
       
       if (mode === 'review') {
