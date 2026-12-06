@@ -3257,14 +3257,14 @@ function AnimatedCanvasPreview({
     return {
       width: 450,
       height: 800,
-      aspectClass: 'aspect-[9/16] w-[280px]',
+        aspectClass: 'aspect-[9/16] w-[320px]', // FIX v6: bigger preview — the old 280px looked like a thumbnail
       label: '9:16 Vertical (TikTok / Reels / Story)'
     };
   }, [format]);
 
   // Pre-seed ambient dust/bokeh particles for stable organic floating motion
   const particlesRef = React.useRef<Array<{ x: number; y: number; r: number; speed: number; phase: number; opacity: number }>>(
-    Array.from({ length: 24 }, (_, i) => ({
+    Array.from({ length: 42 }, (_, i) => ({ // FIX v6: denser golden bokeh = richer light
       x: (i * 37) % 450,
       y: (i * 53) % 800,
       r: 1.5 + (i % 4) * 1.2,
@@ -3299,16 +3299,28 @@ function AnimatedCanvasPreview({
       img.src = imageSrc;
     }
 
-    const durationMs = 6000; // 6 seconds loop cycle
+    const durationMs = 12000; // FIX v6: 12s loop = 4 real ad scenes (Hook 0-3s, Solution 3-6s, Proof 6-9s, CTA 9-12s), not everything at once
 
     const drawFrame = (now: number) => {
       const elapsed = (now - startTime) % durationMs;
       const progress = elapsed / durationMs; // 0.0 to 1.0
+      // FIX v6: each overlay lives in its own scene window and fades in/out,
+      // so the preview plays like a real ad video instead of a static poster
+      // with every text stacked on top of each other.
+      const fade = (p: number, s: number, e: number) => {
+        const fIn = Math.min(1, Math.max(0, (p - s) / 0.05));
+        const fOut = Math.min(1, Math.max(0, (e - p) / 0.05));
+        return Math.min(fIn, fOut);
+      };
+      const hookA = fade(progress, 0.0, 0.32);
+      const solA = fade(progress, 0.27, 0.60);
+      const proofA = fade(progress, 0.55, 0.85);
+      const ctaA = fade(progress, 0.80, 1.01);
 
       // Ken Burns parameters: continuous smooth cinematic zoom (1.0 -> 1.15 -> 1.0) and subtle pan
-      const zoom = 1.0 + Math.sin(progress * Math.PI) * 0.15;
-      const panX = Math.cos(progress * Math.PI * 2) * 10;
-      const panY = Math.sin(progress * Math.PI * 2) * 6;
+      const zoom = 1.0 + Math.sin(progress * Math.PI) * 0.08; // FIX v6: slower, calmer zoom — luxury, not shaky
+      const panX = Math.cos(progress * Math.PI * 2) * 6;
+      const panY = Math.sin(progress * Math.PI * 2) * 4;
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -3390,6 +3402,9 @@ function AnimatedCanvasPreview({
         ctx.restore();
       }
 
+      // FIX v6: warm spotlight behind the product — the light that makes
+      // the product glow and the viewer want it, instead of a flat dark card.
+      // (Drawn here, before the card, using the card geometry below.)
       // 3. Product Image Container Math (Adapts to 9:16, 1:1, 16:9, 2:3)
       const isLandscape = config.width > config.height;
       const isSquare = config.width === config.height;
@@ -3398,6 +3413,18 @@ function AnimatedCanvasPreview({
       const cardH = isLandscape ? canvas.height * 0.58 : isSquare ? canvas.height * 0.48 : canvas.height * 0.48;
       const cardX = (canvas.width - cardW) / 2;
       const cardY = isLandscape ? canvas.height * 0.22 : isSquare ? canvas.height * 0.30 : canvas.height * 0.28;
+
+      // Spotlight halo centred on the product card
+      {
+        const spotX = canvas.width / 2;
+        const spotY = cardY + cardH * 0.45;
+        const spot = ctx.createRadialGradient(spotX, spotY, 10, spotX, spotY, cardW * 0.85);
+        spot.addColorStop(0, glowColor.replace(/0\.\d+\)$/, '0.55)'));
+        spot.addColorStop(0.6, glowColor);
+        spot.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = spot;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
 
       ctx.save();
       const radius = 24;
@@ -3496,7 +3523,8 @@ function AnimatedCanvasPreview({
       };
 
       // 5. Hook Overlay Text (Problem Hook at Top - High Contrast & Scroll-Stopping)
-      if (showProblemHook) {
+      if (showProblemHook && hookA > 0) {
+        ctx.globalAlpha = hookA;
         const text = hookText || "هل تعاني من ضعف ثبات العطور؟ 😫";
         ctx.save();
         ctx.textAlign = 'center';
@@ -3556,7 +3584,8 @@ function AnimatedCanvasPreview({
 
       // 6. Dynamic Problem-Solving Badges (Flying in from Left & Right with Timing)
       // Left Solution Badge (Slides smoothly from left)
-      if (showSolutionLeft && solutionLeft) {
+      if (showSolutionLeft && solutionLeft && solA > 0) {
+        ctx.globalAlpha = solA;
         ctx.save();
         // Timing: reaches peak visibility at 0.2 to 0.9 progress
         const slideInFactor = Math.min(1.0, Math.max(0.0, progress * 4.0));
@@ -3593,7 +3622,8 @@ function AnimatedCanvasPreview({
       }
 
       // Right Feature Badge (Slides smoothly from right)
-      if (showSolutionRight && solutionRight) {
+      if (showSolutionRight && solutionRight && solA > 0) {
+        ctx.globalAlpha = solA;
         ctx.save();
         const slideInFactorR = Math.min(1.0, Math.max(0.0, (progress - 0.15) * 4.0));
         const badgeY_R = cardY + cardH * 0.62;
@@ -3629,7 +3659,8 @@ function AnimatedCanvasPreview({
       }
 
       // 7. Social Proof & Verified Buyer Rating Badge (Builds Trust and Confidence)
-      if (showSocialProof && socialProofText) {
+      if (showSocialProof && socialProofText && proofA > 0) {
+        ctx.globalAlpha = proofA;
         ctx.save();
         const proofY = cardY + cardH + 14;
         ctx.font = `700 12px ${fontFamily}`;
@@ -3666,7 +3697,8 @@ function AnimatedCanvasPreview({
       }
 
       // 8. Pulsing High-Converting "Call To Action" Button
-      if (showCta) {
+      if (showCta && ctaA > 0) {
+        ctx.globalAlpha = ctaA;
         ctx.save();
         const ctaY = canvas.height - (isLandscape ? 56 : isSquare ? 62 : 78);
         const pulse = 1.0 + Math.sin(progress * Math.PI * 4) * 0.03;
@@ -3713,6 +3745,16 @@ function AnimatedCanvasPreview({
         ctx.restore();
       }
 
+      // FIX v6: cinematic vignette — darkened edges, bright centre: the
+      // product stays the hero and the frame looks like a film, not a poster.
+      {
+        const vig = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, Math.min(canvas.width, canvas.height) * 0.35, canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.75);
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(1, 'rgba(0, 0, 0, 0.45)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
       // 9. Video Progress Bar at Top
       ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.fillRect(0, 0, canvas.width, 4);
@@ -3735,6 +3777,41 @@ function AnimatedCanvasPreview({
     visualTheme, isPlaying, fontFamily, fontSize, fontWeight, textColor, bgColor, 
     textYPercent, enableParticles, enableShimmer
   ]);
+
+  // FIX v6: record the live canvas as a real video file (12s WebM) instead
+  // of only a PNG still frame — this is what "extract a video" means.
+  const [isRecording, setIsRecording] = useState(false);
+  const handleRecordVideo = () => {
+    const canvas = canvasRef.current;
+    if (!canvas || isRecording) return;
+    try {
+      const stream = (canvas as HTMLCanvasElement).captureStream(30);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.download = `cinematic-product-ad-12s-${Date.now()}.webm`;
+        link.href = url;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        setIsRecording(false);
+      };
+      setIsPlaying(true);
+      setIsRecording(true);
+      rec.start();
+      // One full 12s loop, then stop automatically
+      setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, 12000);
+    } catch (e) {
+      console.warn('Canvas video recording failed (image may block CORS):', e);
+      setIsRecording(false);
+    }
+  };
 
   const handleDownloadPNG = () => {
     const canvas = canvasRef.current;
@@ -3767,7 +3844,31 @@ function AnimatedCanvasPreview({
         </div>
       </div>
 
+      {/* FIX v6: scene timeline — the preview is a 12s video with 4 scenes, shown here so it reads as a video, not a poster */}
+      <div className="flex items-center justify-center gap-1.5 text-[10px] font-semibold">
+        {[
+          { t: '0:00', l: 'الخطاف' },
+          { t: '0:03', l: 'الحل' },
+          { t: '0:06', l: 'الدليل' },
+          { t: '0:09', l: 'الشراء' },
+        ].map((s, i) => (
+          <span key={s.t} className="flex items-center gap-1.5">
+            {i > 0 && <span className="text-slate-600">›</span>}
+            <span className="px-2 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">{s.t} {s.l}</span>
+          </span>
+        ))}
+        <span className="px-2 py-1 rounded-full bg-pink-600/20 border border-pink-500/40 text-pink-300">12 ثانية</span>
+      </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
+        <Button
+          size="sm"
+          onClick={handleRecordVideo}
+          disabled={isRecording}
+          className="bg-pink-600 hover:bg-pink-700 text-white text-xs font-semibold"
+        >
+          {isRecording ? <RefreshCw className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Video className="w-3.5 h-3.5 mr-1" />}
+          {isRecording ? 'جارٍ تسجيل الفيديو (12 ثانية)...' : 'استخراج فيديو حقيقي (WebM ‏12 ثانية)'}
+        </Button>
         <Button
           size="sm"
           variant="outline"
