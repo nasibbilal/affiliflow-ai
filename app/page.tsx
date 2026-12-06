@@ -793,7 +793,7 @@ Return ONLY valid JSON without markdown wrapping:
     } finally {
       if (resultObj) {
         saveCampaignLanding(
-          { productName: primaryKeyword, ...resultObj },
+          { productName: primaryKeyword, ...resultObj, targetUrl: campaignData?.targetUrl || campaignBundle?.landing?.targetUrl || '' },
           { primaryKeyword, niche: campaignData?.niche, supportingKeywords }
         );
       }
@@ -5873,7 +5873,7 @@ function LandingPageBuilderSection({
   const [productName, setProductName] = useState(
     campaignData?.primaryKeyword || campaignBundle?.primaryKeyword || (isArabic ? 'سماعات لاسلكية عازلة للضوضاء' : 'Pro Wireless Noise-Cancelling Earbuds')
   );
-  const [targetUrl, setTargetUrl] = useState(campaignBundle?.landing?.targetUrl || 'https://amazon.com/dp/B09XYZ?tag=affiliate-20');
+  const [targetUrl, setTargetUrl] = useState(campaignData?.targetUrl || campaignBundle?.landing?.targetUrl || '');
   const [template, setTemplate] = useState(campaignBundle?.landing?.template || 'review');
   const [productImage, setProductImage] = useState<string>(
     campaignData?.productImage || (campaignBundle as any)?.productImage || 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=800&auto=format&fit=crop&q=80'
@@ -5886,6 +5886,7 @@ function LandingPageBuilderSection({
   const [productScrapeUrl, setProductScrapeUrl] = useState('');
   const [isScrapingProduct, setIsScrapingProduct] = useState(false);
   const [scrapeMsg, setScrapeMsg] = useState('');
+  const [smartLinkMsg, setSmartLinkMsg] = useState('');
 
   // Landing Page Copy States
   const [headline, setHeadline] = useState(() => {
@@ -6027,9 +6028,46 @@ function LandingPageBuilderSection({
         if (landing.testimonial) setTestimonial(landing.testimonial);
         if (landing.author) setAuthor(landing.author);
         if (landing.ctaText) setCtaText(landing.ctaText);
+        if (landing.targetUrl) setTargetUrl(landing.targetUrl);
       });
     }
   }, [campaignBundle?.landing]);
+
+  // FIX: sync the selected offer's affiliate link into the buy button.
+  // campaignData.targetUrl is set from selectedOffer.link when a campaign
+  // is launched (see the Launch handler). Without this, a new campaign
+  // kept the stale Amazon placeholder URL instead of the AliExpress link.
+  useEffect(() => {
+    const incomingUrl = campaignData?.targetUrl || campaignBundle?.landing?.targetUrl;
+    if (incomingUrl) setTargetUrl(incomingUrl);
+  }, [campaignData?.targetUrl, campaignBundle?.landing?.targetUrl]);
+
+  // FIX (Smart Link): turn the landing page buy-button link into a cloaked
+  // Smart Link (/r/<slug>?url=...&utm_source=landing_page&geo=gl), the same
+  // format SmartLinksSection generates. The destination stays the exact
+  // affiliate URL already in targetUrl (e.g. the AliExpress deep link with
+  // your Tracking ID) — the Smart Link only cloaks it and adds tracking.
+  // NOTE: this program's Smart Link does NOT switch stores per country;
+  // it forwards to the one destination URL. Commission from any country
+  // works because the AliExpress link itself is global, not because the
+  // Smart Link changes store. True per-country store switching would need
+  // a /r/ route that picks a destination by visitor country (or a service
+  // like Amazon OneLink / Geniuslink for Amazon locales).
+  const generateSmartLinkForLanding = () => {
+    const current = (targetUrl || '').trim();
+    if (!current) return;
+    if (current.includes('/r/')) {
+      setSmartLinkMsg(isArabic ? 'هذا الرابط ذكي بالفعل — لا حاجة لتحويله مرة أخرى.' : 'This is already a Smart Link — no need to convert it again.');
+      return;
+    }
+    const origin = typeof window !== 'undefined' && window.location.origin
+      ? window.location.origin
+      : 'https://affiliflow-ai.vercel.app';
+    const slug = Math.random().toString(36).substring(2, 8);
+    const smartLink = `${origin}/r/${slug}?url=${encodeURIComponent(current)}&utm_source=landing_page&geo=gl`;
+    setTargetUrl(smartLink);
+    setSmartLinkMsg(isArabic ? '✓ تم تحويل زر الشراء إلى رابط ذكي — سيُحفظ مع صفحة الهبوط.' : '✓ Buy button converted to a Smart Link — it will be saved with the landing page.');
+  };
 
   // Handle URL Scraping + Auto-Filling
   const handleScrapeAndFill = async () => {
@@ -6481,6 +6519,20 @@ Return ONLY a valid JSON object with the following keys (no markdown code blocks
               placeholder="https://your-affiliate-link.com" 
               className="mt-1 text-xs"
             />
+            <Button
+              onClick={generateSmartLinkForLanding}
+              disabled={!targetUrl || targetUrl.includes('/r/')}
+              className="mt-2 w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs shrink-0 px-3"
+            >
+              <Link2 className="w-3.5 h-3.5 mr-1" />
+              {isArabic ? 'حوّل زر الشراء إلى رابط ذكي (Smart Link)' : 'Convert Buy Button to Smart Link'}
+            </Button>
+            {smartLinkMsg && (
+              <p className="text-[11px] font-medium text-emerald-400 mt-1.5">{smartLinkMsg}</p>
+            )}
+            <p className="text-[11px] text-slate-500 mt-1">
+              {isArabic ? 'يحول رابط الأفلييت الحالي إلى رابط مختصر /r/ مع تتبع، ويبقى الوجهة نفس رابط المنتج (AliExpress مع Tracking ID الخاص بك).' : 'Turns the current affiliate URL into a cloaked /r/ link with tracking; the destination stays the same product URL (AliExpress with your Tracking ID).'}
+            </p>
           </div>
 
           <div>

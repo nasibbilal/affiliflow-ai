@@ -434,8 +434,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
         supportingKeywords: meta?.supportingKeywords || prev?.supportingKeywords || [],
         article: prev?.article,
         video: prev?.video,
+        // FIX: merge with the previously saved landing page instead of
+        // replacing it outright. The old code did:
+        //   landing: { ...landingData, timestamp: Date.now() }
+        // so any save that did not include targetUrl (e.g. generating a
+        // new landing copy from the Studio modal) silently wiped the
+        // saved AliExpress affiliate link, and the buy button fell back
+        // to the Amazon placeholder. Merging keeps every previously
+        // saved field, and the explicit targetUrl line below guarantees
+        // a link is never wiped by a save that omits it.
         landing: {
+          ...prev?.landing,
           ...landingData,
+          targetUrl: landingData?.targetUrl || prev?.landing?.targetUrl || '',
           timestamp: Date.now()
         }
       };
